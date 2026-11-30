@@ -168,7 +168,9 @@ All asset paths, the manifest (`start_url`/`scope` `./`) and the service worker 
 - [ ] Open the live link in Safari with no setup. The start screen appears in under 2 s on LTE.
 - [ ] **Play Demo**: capture the warm flicker in about 2 minutes, equip it, use Lantern Read next encounter.
 - [ ] **Use My Location**: the permission prompt appears only after the tap. The map shows your real streets with attribution, and a chapter signal is beside you.
-- [ ] Deny location (or set it to *Never*): a clear explanation appears, plus Demo.
+- [ ] Deny location (or set it to *Never*): a clear explanation appears, plus Demo. The steps shown match the browser (Safari, Chrome, Firefox, Edge, Android).
+
+**Chrome on iPhone:** Settings app → Privacy & Security → Location Services → **Chrome** → *While Using the App* with *Precise Location* on. Then in Chrome, tap the icon left of the address bar → Permissions → Location.
 - [ ] Walk about 300 m: the cell changes and signals update. Standing still at a cell edge does not flicker.
 - [ ] Lock the phone mid-battle, reopen: the encounter resumes on the same turn.
 - [ ] Airplane mode: the shell and Demo still load. Live shows the procedural view label.

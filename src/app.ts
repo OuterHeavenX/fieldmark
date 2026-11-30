@@ -367,7 +367,7 @@ export class App {
     if (this.mode === 'demo') notes.push(`<div class="note"><b>Demo mode</b> · Marrow Bend is fictional. Use the arrows to pretend-walk.</div>`);
     if (this.mode === 'live') {
       const st = this.loc.status;
-      if (st === 'denied') notes.push(`<div class="note bad"><b>Location permission denied.</b> To play with your surroundings, allow location for this site (iPhone: Settings › Privacy & Security › Location Services › Safari Websites, or the aA menu › Website Settings), then retry. Or play Demo.<div class="row"><button class="btn" data-act="retry-loc">Retry</button><button class="btn blue" data-act="to-demo">Play Demo</button></div></div>`);
+      if (st === 'denied') notes.push(`<div class="note bad"><b>Location permission denied.</b> To play with your surroundings, allow location, then retry. ${locationHelp()} Or play Demo.<div class="row"><button class="btn" data-act="retry-loc">Retry</button><button class="btn blue" data-act="to-demo">Play Demo</button></div></div>`);
       else if (st === 'insecure' || st === 'unsupported') notes.push(`<div class="note bad">${esc(this.locMessage)} <button class="btn blue" data-act="to-demo">Play Demo</button></div>`);
       else if (!this.pos) {
         const fx = this.loc.fix;
@@ -792,6 +792,17 @@ function shortText(id: AbilityId, b: BattleState): string {
     case 'read-timing': return 'See ahead, +15% next Bind';
     case 'hold-fast': return 'Block 100%, +1 Focus';
   }
+}
+
+/** Browser-specific steps for re-enabling location. */
+export function locationHelp(ua = navigator.userAgent): string {
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+  if (/CriOS/.test(ua)) return 'Chrome on iPhone: Settings app › Privacy & Security › Location Services › Chrome › While Using the App (Precise on). Then in Chrome tap the icon left of the address bar › Permissions › Location.';
+  if (/FxiOS/.test(ua)) return 'Firefox on iPhone: Settings app › Privacy & Security › Location Services › Firefox › While Using the App.';
+  if (/EdgiOS/.test(ua)) return 'Edge on iPhone: Settings app › Privacy & Security › Location Services › Edge › While Using the App.';
+  if (ios) return 'Safari: Settings app › Privacy & Security › Location Services › Safari Websites › While Using, or the aA menu › Website Settings › Location.';
+  if (/Android/.test(ua)) return 'Android: tap the icon left of the address bar › Permissions › Location › Allow, and make sure device Location is on.';
+  return 'Use the icon left of the address bar to allow Location for this site.';
 }
 
 function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }
