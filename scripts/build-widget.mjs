@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const GAME_URL = process.env.FM_GAME_URL ?? 'https://outerheavenx.github.io/fieldmarks/';
+export const GAME_URL = process.env.FM_GAME_URL ?? 'https://outerheavenx.github.io/fieldmark/';
 
 const res = await build({
   entryPoints: [join(root, 'src/shared/widget-entry.ts')],

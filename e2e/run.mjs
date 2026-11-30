@@ -1,4 +1,4 @@
-// End-to-end checks against the production build served under /fieldmarks/.
+// End-to-end checks against the production build served under /fieldmark/.
 // Usage: npm run build && node e2e/run.mjs [baseUrl]
 // Uses emulated iPhone viewports and MOCKED geolocation (Playwright), never a real device.
 import { createRequire } from 'node:module';
@@ -13,7 +13,7 @@ let server = null;
 let BASE = process.argv[2];
 if (!BASE) {
   server = await preview({ preview: { port: 4317, strictPort: true }, logLevel: 'silent' });
-  BASE = 'http://localhost:4317/fieldmarks/';
+  BASE = 'http://localhost:4317/fieldmark/';
 }
 const iPhone = devices['iPhone 13'];
 const results = [];
@@ -65,7 +65,7 @@ try {
     const t0 = Date.now();
     await page.goto(BASE);
     await page.waitForSelector('[data-act="start-demo"]');
-    check('start screen loads under /fieldmarks/', true, `${Date.now() - t0} ms`);
+    check('start screen loads under /fieldmark/', true, `${Date.now() - t0} ms`);
     await page.screenshot({ path: OUT + '01-start.png' });
     await page.click('[data-act="start-demo"]');
     await page.waitForSelector('.sig');
@@ -336,7 +336,7 @@ try {
     await page.reload();
     await page.waitForTimeout(800);
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.scope);
-    check('service worker registered with the repo subpath scope', scope?.endsWith('/fieldmarks/'), scope);
+    check('service worker registered with the repo subpath scope', scope?.endsWith('/fieldmark/'), scope);
     const man = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
     check('manifest resolves under the subpath', man.start_url === './' && man.icons.length >= 3);
     await ctx.setOffline(true);

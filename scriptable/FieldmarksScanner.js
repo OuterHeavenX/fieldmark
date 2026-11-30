@@ -14,7 +14,7 @@
  * written to files and never put in the link — tapping opens the game with "#scan"
  * only, and the game takes its own fresh location in Safari.
  */
-const GAME_URL = "https://outerheavenx.github.io/fieldmarks/";
+const GAME_URL = "https://outerheavenx.github.io/fieldmark/";
 const SCAN_URL = GAME_URL + "#scan";
 const MAX_ACCURACY_M = 1500;
 

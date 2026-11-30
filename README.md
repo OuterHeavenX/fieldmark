@@ -4,18 +4,18 @@
 
 Places leave behind living impressions called **Fieldmarks**: a train passing at night, wind through a vacant lot, rain on a sidewalk. You're a field researcher. You find these impressions, stabilize them in short turn-based encounters, and record them in your **Field Guide**. Fieldmarks you capture become companions with their own abilities.
 
-- **Play:** https://outerheavenx.github.io/fieldmarks/ (opens on iPhone Safari with zero setup; tap **Play Demo** if you don't want to share your location)
-- **Widget script:** [`scriptable/FieldmarksScanner.js`](scriptable/FieldmarksScanner.js), also served at https://outerheavenx.github.io/fieldmarks/FieldmarksScanner.js
+- **Play:** https://outerheavenx.github.io/fieldmark/ (opens on iPhone Safari with zero setup; tap **Play Demo** if you don't want to share your location)
+- **Widget script:** [`scriptable/FieldmarksScanner.js`](scriptable/FieldmarksScanner.js), also served at https://outerheavenx.github.io/fieldmark/FieldmarksScanner.js
 - **Stack:** TypeScript + Vite, static build, no framework, about 40 kB gzipped JS. Canvas map renderer fed by vector tiles.
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173/fieldmarks/
+npm run dev        # http://localhost:5173/fieldmark/
 npm test           # unit tests, including widget ↔ browser seed parity
-npm run build      # regenerates the widget, type-checks, builds dist/ for /fieldmarks/
-npm run preview    # serve dist/ at http://localhost:4173/fieldmarks/
+npm run build      # regenerates the widget, type-checks, builds dist/ for /fieldmark/
+npm run preview    # serve dist/ at http://localhost:4173/fieldmark/
 npm run e2e        # Playwright checks against the production build (emulated iPhone, mocked GPS)
 ```
 
@@ -135,7 +135,7 @@ Live and Demo progress are kept separate.
 ## Scriptable Field Scanner widget (optional)
 
 1. Install **Scriptable** from the App Store.
-2. Open [`FieldmarksScanner.js`](https://outerheavenx.github.io/fieldmarks/FieldmarksScanner.js), select all, and copy.
+2. Open [`FieldmarksScanner.js`](https://outerheavenx.github.io/fieldmark/FieldmarksScanner.js), select all, and copy.
 3. In Scriptable, tap **+**, paste, and name it *Fieldmarks Scanner*.
 4. **Run it once inside Scriptable** (▶︎) and allow location if asked. A medium preview appears.
 5. On the Home Screen, long-press → **+** → **Scriptable** → small or medium widget → long-press it → **Edit Widget** → Script: *Fieldmarks Scanner*.
@@ -149,7 +149,7 @@ What it does:
 Privacy and links:
 
 - If location is unavailable or worse than ±1.5 km, it shows **"Open to scan"**.
-- Tapping always opens `https://outerheavenx.github.io/fieldmarks/#scan`. The link is a static intent with no coordinates, cell id or history.
+- Tapping always opens `https://outerheavenx.github.io/fieldmark/#scan`. The link is a static intent with no coordinates, cell id or history.
 - The game then takes a fresh location in Safari. If Safari doesn't have permission, you'll see a Scan button and Demo.
 - The widget writes no files and shows no level or collection counts. Saves stay in the browser and there's no sharing mechanism.
 
@@ -161,7 +161,7 @@ Parity is tested in `tests/parity.test.ts`. It runs the **generated** script in 
 
 In the repository: **Settings → Pages → Source: GitHub Actions**.
 
-All asset paths, the manifest (`start_url`/`scope` `./`) and the service worker scope (`/fieldmarks/`) are relative to the subpath.
+All asset paths, the manifest (`start_url`/`scope` `./`) and the service worker scope (`/fieldmark/`) are relative to the subpath.
 
 ## Real-iPhone acceptance checklist
 

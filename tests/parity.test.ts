@@ -56,7 +56,7 @@ describe('Scriptable widget runtime (mocked)', () => {
   it('renders leads, links only to the static #scan intent, suggests refresh', async () => {
     const w = await loadWidget({ run: true, location: { latitude: 40.758, longitude: -73.9855, horizontalAccuracy: 30 } });
     const wd = w.widget();
-    expect(wd.url).toBe('https://outerheavenx.github.io/fieldmarks/#scan');
+    expect(wd.url).toBe('https://outerheavenx.github.io/fieldmark/#scan');
     expect(wd.url).not.toMatch(/\d{2}\.\d|lat|lon|cell/);
     expect(wd.refreshAfterDate).toBeInstanceOf(Date);
     const tx = texts(wd).join(' | ');
@@ -68,7 +68,7 @@ describe('Scriptable widget runtime (mocked)', () => {
       const w = await loadWidget({ run: true, location, widgetFamily: 'small' });
       const wd = w.widget();
       expect(texts(wd)).toContain('Open to scan');
-      expect(wd.url).toBe('https://outerheavenx.github.io/fieldmarks/#scan');
+      expect(wd.url).toBe('https://outerheavenx.github.io/fieldmark/#scan');
     }
   });
   it('contains no Node imports and embeds only the base pool', async () => {

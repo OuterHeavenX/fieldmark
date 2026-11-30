@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { createHash } from 'node:crypto';
 
 /** Base path for GitHub Pages project sites. Override with FM_BASE=/ for root hosting. */
-const base = process.env.FM_BASE ?? '/fieldmarks/';
+const base = process.env.FM_BASE ?? '/fieldmark/';
 
 /**
  * Generates sw.js with a precache list of the game shell + Demo assets.
