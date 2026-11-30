@@ -1,0 +1,380 @@
+// End-to-end checks against the production build served under /fieldmarks/.
+// Usage: npm run build && node e2e/run.mjs [baseUrl]
+// Uses emulated iPhone viewports and MOCKED geolocation (Playwright), never a real device.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+import { preview } from 'vite';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+
+const OUT = new URL('./out/', import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+let server = null;
+let BASE = process.argv[2];
+if (!BASE) {
+  server = await preview({ preview: { port: 4317, strictPort: true }, logLevel: 'silent' });
+  BASE = 'http://localhost:4317/fieldmarks/';
+}
+const iPhone = devices['iPhone 13'];
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); };
+const NYC = { latitude: 40.7536, longitude: -73.9832, accuracy: 15 }; // Bryant Park area (public place)
+
+const browser = await chromium.launch();
+const newCtx = (opts = {}) => browser.newContext({ ...iPhone, deviceScaleFactor: 2, ...opts });
+
+async function act(page, id) {
+  const sel = `#v-battle [data-act="act"][data-id="${id}"]`;
+  await page.waitForSelector(sel);
+  await page.click(sel);
+  await page.waitForTimeout(380);
+}
+async function battleState(page) { return page.evaluate(() => { const b = window.__fm.p.battle || window.__fm.lastBattle; return b && JSON.parse(JSON.stringify(b)); }); }
+/** UI-driven policy: read the intent + odds shown on screen, choose like a player would. */
+async function playUI(page, opts = {}) {
+  for (let i = 0; i < 40; i++) {
+    const b = await battleState(page);
+    if (!b || b.outcome) return b;
+    const intent = await page.textContent('#v-battle .intent');
+    const odds = Number((await page.textContent('#v-battle .odds b')).replace('%', ''));
+    const inBand = b.flux <= b.maxFlux * 0.5;
+    if (opts.companion && b.companions.length) {
+      const btn = await page.$('#v-battle [data-act="comp"]:not([aria-disabled="true"])');
+      if (btn && (inBand || opts.companionAlways)) { await btn.click(); await page.waitForTimeout(150); }
+    }
+    let id;
+    if (/Brace now/.test(intent)) id = 'brace';
+    else if (!inBand) id = 'probe';
+    else if (b.steady < 1 && b.focus >= 2) id = 'attune';
+    else if (odds < 55 && b.focus >= 2 && b.steady < 3) id = 'attune';
+    else id = 'bind';
+    await act(page, id);
+  }
+  return battleState(page);
+}
+
+try {
+  // ---------------------------------------------------------------- 1. Demo opening loop
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    const reqs = [];
+    page.on('request', (r) => reqs.push(r.url()));
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    const t0 = Date.now();
+    await page.goto(BASE);
+    await page.waitForSelector('[data-act="start-demo"]');
+    check('start screen loads under /fieldmarks/', true, `${Date.now() - t0} ms`);
+    await page.screenshot({ path: OUT + '01-start.png' });
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    await page.waitForTimeout(600);
+    check('Demo mode is clearly labelled', (await page.textContent('#modeBadge')) === 'Demo' && /Demo mode/.test(await page.textContent('#banner')));
+    const first = await page.textContent('.list .sig');
+    check('a common encounter is in reach at the start position', /Chapter signal/.test(first) && /beside you/.test(first), first.trim().slice(0, 60));
+    await page.screenshot({ path: OUT + '02-explore-demo.png' });
+    await page.click('.list .sig');
+    await page.waitForSelector('#sigDetail');
+    const det = await page.textContent('#sigDetail');
+    check('signal detail shows clue, difficulty and distance', /“/.test(det) && /beside you/i.test(det));
+    await page.screenshot({ path: OUT + '03-signal-detail.png' });
+    const battleStart = Date.now();
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle .intent');
+    check('battle shows next enemy action and capture odds', (await page.textContent('#v-battle .intent')).includes('Next action') && /%/.test(await page.textContent('#v-battle .odds')));
+    await page.screenshot({ path: OUT + '04-battle.png' });
+
+    // double-tap protection: two quick clicks resolve one turn
+    const tBefore = (await battleState(page)).turn;
+    await page.evaluate(() => { const b = document.querySelector('#v-battle [data-act="act"][data-id="probe"]'); b.click(); b.click(); });
+    await page.waitForTimeout(500);
+    check('double-tapping an action resolves only one turn', (await battleState(page)).turn === tBefore + 1);
+
+    // mid-battle reload
+    const mid = await battleState(page);
+    await page.reload();
+    await page.waitForSelector('#v-battle .intent');
+    const after = await battleState(page);
+    check('mid-battle reload resumes the exact encounter', after && after.turn === mid.turn && after.flux === mid.flux && after.key === mid.key);
+
+    const fin = await playUI(page);
+    check('first capture achieved', fin.outcome === 'captured', `${fin.turn} turns, ${Math.round((Date.now() - battleStart) / 1000)} s automated`);
+    await page.waitForSelector('#modal .panel');
+    const res = await page.textContent('#modal .panel');
+    check('capture result shows Field Guide entry + XP', /Cataloged!/.test(res) && /\+\d+ XP/.test(res));
+    await page.screenshot({ path: OUT + '05-capture-result.png' });
+    const xp = await page.evaluate(() => ({ xp: window.__fm.p.xp, level: window.__fm.p.level, sp: window.__fm.p.skillPoints, g: window.__fm.p.guide['porchlight-moth'] }));
+    check('player XP gained and guide entry cataloged', (xp.xp > 0 || xp.level > 1) && xp.g.state === 'cataloged', JSON.stringify(xp));
+    await page.click('#modal [data-act="result-equip"]');
+    await page.waitForTimeout(300);
+    const comp = await page.evaluate(() => ({ c: window.__fm.p.companions, step: window.__fm.p.chapter.step, view: window.__fm.view }));
+    check('companion equipped and back on the map', comp.c.includes('porchlight-moth') && comp.view === 'explore' && comp.step === 2, JSON.stringify(comp));
+
+    // guide view
+    await page.click('#tab-guide');
+    await page.waitForSelector('.entry');
+    const gtxt = await page.textContent('#v-guide');
+    check('Field Guide shows totals and the new entry', /1<\/b>\/12|1\/12/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
+    await page.screenshot({ path: OUT + '06-field-guide.png' });
+    await page.click('[data-act="gfilter-s"][data-v="unknown"]');
+    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 11);
+    await page.click('[data-act="gfilter-s"][data-v="all"]');
+    await page.click('[data-act="gfilter-h"][data-v="water"]');
+    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 2);
+    await page.click('[data-act="gfilter-h"][data-v="all"]');
+    await page.click('[data-act="entry"][data-id="porchlight-moth"]');
+    await page.waitForSelector('#modal .panel');
+    await page.screenshot({ path: OUT + '07-guide-entry.png' });
+    await page.click('#modal [data-act="close"]');
+
+    // Survey (stationary lead + trail clue)
+    await page.click('#tab-explore');
+    await page.waitForSelector('[data-act="survey"]');
+    await page.click('[data-act="survey"]');
+    await page.waitForTimeout(300);
+    const clues = await page.evaluate(() => window.__fm.p.chapter.clues);
+    check('stationary Survey pulls a new lead and a trail clue', clues === 1 && /Clue:/.test(await page.textContent('#toast')));
+
+    // next encounter using the companion ability
+    const nb = await page.evaluate(() => window.__fm.signals.find((s) => s.kind !== 'chapter' && s.playable)?.id);
+    await page.evaluate((id) => window.__fm.select(id), nb);
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle [data-act="comp"]');
+    await page.screenshot({ path: OUT + '08-battle-companion.png' });
+    const before2 = await battleState(page);
+    await page.click('#v-battle [data-act="comp"]');
+    await page.waitForTimeout(200);
+    const used = await battleState(page);
+    check('companion ability usable in the next encounter', used.stats.companionUses === 1 && used.cooldowns['porchlight-moth'] > 0 && before2.forecast !== null);
+    const fin2 = await playUI(page);
+    if (fin2.outcome) { await page.waitForSelector('#modal .panel'); await page.click('#modal [data-act="result-map"]'); }
+    check('second encounter resolves', !!fin2.outcome, fin2.outcome);
+
+    // Researcher + skill points
+    await page.click('#tab-researcher');
+    await page.waitForSelector('#v-researcher .card');
+    await page.screenshot({ path: OUT + '09-researcher.png', fullPage: false });
+    // demo movement changes cells
+    await page.click('#tab-explore');
+    const c0 = await page.evaluate(() => window.__fm.cell);
+    for (let i = 0; i < 9; i++) { await page.click('[data-act="move"][data-dx="1"]'); }
+    await page.waitForTimeout(300);
+    const c1 = await page.evaluate(() => window.__fm.cell);
+    check('Demo pretend-walking changes cells', c0.lo !== c1.lo, `${c0.lo} → ${c1.lo}`);
+    await page.screenshot({ path: OUT + '10-demo-walk.png' });
+    check('no uncaught page errors (demo)', errors.length === 0, errors.join('; '));
+    const external = reqs.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:') && !u.startsWith('blob:'));
+    check('Demo mode makes no third-party requests', external.length === 0, external.slice(0, 3).join(', '));
+    check('no coordinates in URLs', reqs.every((u) => !/40\.75|12\.34|-38\.76/.test(u)));
+
+    // export / import
+    await page.click('#tab-researcher');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export"]')]);
+    const path = OUT + 'export.json';
+    await dl.saveAs(path);
+    const exported = readFileSync(path, 'utf8');
+    check('export produces a valid save without coordinates', JSON.parse(exported).app === 'fieldmarks' && !/"lat"|"lon"|latitude/.test(exported));
+    const bad = OUT + 'bad.json';
+    writeFileSync(bad, '{"app":"fieldmarks","schema":1,"profiles":{"demo":{"mode":"demo","level":-4}}}');
+    await page.setInputFiles('#importFile', bad);
+    await page.waitForTimeout(300);
+    check('import rejects an invalid file with a message', /Import failed/.test(await page.textContent('#toast')));
+    const mod = JSON.parse(exported); mod.profiles.demo.level = 9;
+    writeFileSync(OUT + 'mod.json', JSON.stringify(mod));
+    await page.setInputFiles('#importFile', OUT + 'mod.json');
+    await page.waitForTimeout(500);
+    check('import of a valid save restores progress', (await page.evaluate(() => window.__fm.p.level)) === 9);
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 2. Live location: real map, poor GPS, cell change
+  {
+    const ctx = await newCtx({ geolocation: NYC, permissions: ['geolocation'] });
+    const page = await ctx.newPage();
+    const reqs = [];
+    page.on('request', (r) => reqs.push(r.url()));
+    await page.goto(BASE);
+    await page.click('[data-act="start-live"]');
+    await page.waitForFunction(() => window.__fm.mapState === 'ok' || window.__fm.mapState === 'failed', null, { timeout: 25000 });
+    const ms = await page.evaluate(() => ({ s: window.__fm.mapState, n: window.__fm.feats.length, hab: [...window.__fm.habitat.values()] }));
+    check('live map loads real OpenFreeMap tiles', ms.s === 'ok' && ms.n > 50, `${ms.n} features, cell habitats ${ms.hab.join('/')}`);
+    check('attribution visible', /OpenStreetMap/.test(await page.textContent('#attrib')));
+    const tileReqs = reqs.filter((u) => u.includes('openfreemap'));
+    check('production map requests go only to tiles.openfreemap.org', tileReqs.length > 0 && reqs.every((u) => u.startsWith(BASE) || u.startsWith('https://tiles.openfreemap.org/') || u.startsWith('data:') || u.startsWith('blob:')), `${tileReqs.length} tile requests`);
+    check('tile URLs contain tile indices only (no raw coordinates)', tileReqs.every((u) => !/40\.75|73\.98/.test(u)));
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: OUT + '11-live-map.png' });
+    const n = await page.evaluate(() => window.__fm.signals.filter((s) => s.playable).length);
+    check('live signals available from the current position', n >= 3, `${n} playable`);
+    // poor accuracy
+    await ctx.setGeolocation({ ...NYC, accuracy: 350 });
+    await page.waitForTimeout(1500);
+    check('poor GPS accuracy is explained', /accuracy ±/.test(await page.textContent('#banner')));
+    await page.screenshot({ path: OUT + '12-poor-gps.png' });
+    // GPS drift across the cell edge does not reset signals; a real move does
+    const before = await page.evaluate(() => ({ c: window.__fm.cell, ids: window.__fm.signals.map((s) => s.id).join() }));
+    const b = await page.evaluate(() => { const c = window.__fm.cell; const s = 0.0025; return { north: (c.la + 1) * s }; });
+    await ctx.setGeolocation({ ...NYC, latitude: b.north + 0.00015, accuracy: 15 }); // ~17 m past the edge
+    await page.waitForTimeout(1500);
+    const drift = await page.evaluate(() => window.__fm.cell);
+    check('GPS drift at a cell edge keeps the same cell (hysteresis)', drift.la === before.c.la && drift.lo === before.c.lo);
+    await ctx.setGeolocation({ ...NYC, latitude: b.north + 0.0012, accuracy: 15 }); // ~130 m past
+    await page.waitForTimeout(2500);
+    const moved = await page.evaluate(() => window.__fm.cell);
+    check('moving into a neighbor cell changes the active cell', moved.la === before.c.la + 1);
+    // hidden page stops watching
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    check('location watch stops when the page is hidden', (await page.evaluate(() => window.__fm.loc.isWatching())) === false);
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    check('location watch resumes when visible again', (await page.evaluate(() => window.__fm.loc.isWatching())) === true);
+    // saves contain no coordinates
+    const saved = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('fieldmarks'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(JSON.stringify(g.result)); }; }));
+    check('IndexedDB save contains no coordinates or cell ids', !/40\.7|-73\.9|"lat"|"lon"|cellKey/.test(saved) && !new RegExp(`${before.c.la}_${before.c.lo}`).test(saved));
+    // habitat variety from real map data: a park location should read as Green
+    await ctx.setGeolocation({ latitude: 40.7812, longitude: -73.9665, accuracy: 10 });
+    await page.waitForFunction(() => window.__fm.mapState === 'ok' && window.__fm.cell && Math.abs(window.__fm.cell.la - Math.floor(40.7812 / 0.0025)) === 0, null, { timeout: 25000 });
+    await page.waitForTimeout(1500);
+    const hab2 = await page.evaluate(() => [...window.__fm.habitat.entries()]);
+    const centerHab = await page.evaluate(() => window.__fm.habitat.get(window.__fm.cell.la + '_' + window.__fm.cell.lo));
+    check('real map data classifies a park cell as Green habitat', centerHab === 'green', hab2.map((x) => x[1]).join('/'));
+    const terr = await page.evaluate(() => window.__fm.signals.filter((s) => s.kind === 'terrain').map((s) => s.speciesId));
+    check('terrain slots add habitat-specific encounters', terr.length > 0, [...new Set(terr)].join(', '));
+    await page.screenshot({ path: OUT + '11b-live-park.png' });
+    // live vs demo separation
+    const prof = await page.evaluate(() => Object.keys(window.__fm.save.profiles));
+    check('live progress kept separate from demo', prof.includes('live'));
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 3. Failed map requests → procedural view
+  {
+    const ctx = await newCtx({ geolocation: NYC, permissions: ['geolocation'] });
+    await ctx.route('https://tiles.openfreemap.org/**', (r) => r.abort());
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await page.click('[data-act="start-live"]');
+    await page.waitForFunction(() => window.__fm.mapState === 'failed', null, { timeout: 20000 });
+    const ban = await page.textContent('#banner');
+    check('failed map requests fall back to a labelled procedural view', /Procedural area view/.test(ban) && /Procedural/.test(await page.textContent('#attrib')));
+    const ok = await page.evaluate(() => ({ n: window.__fm.signals.filter((s) => s.playable).length, ch: window.__fm.signals.some((s) => s.kind === 'chapter') }));
+    check('play continues on the procedural view (chapter signal present)', ok.n > 0 && ok.ch);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: OUT + '13-map-failed.png' });
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 4. Denied location
+  {
+    const ctx = await newCtx(); // no permission granted → denied
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      navigator.geolocation.watchPosition = (_s, e) => { setTimeout(() => e({ code: 1, message: 'denied', PERMISSION_DENIED: 1 }), 50); return 1; };
+    });
+    await page.goto(BASE);
+    await page.click('[data-act="start-live"]');
+    await page.waitForSelector('.note.bad');
+    check('denied permission explains next steps and offers Demo', /denied/.test(await page.textContent('#banner')) && !!(await page.$('#banner [data-act="to-demo"]')));
+    await page.screenshot({ path: OUT + '14-denied.png' });
+    await page.click('#banner [data-act="to-demo"]');
+    await page.waitForSelector('.sig');
+    check('player can continue in Demo after denial', (await page.textContent('#modeBadge')) === 'Demo');
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 5. Widget launch intent (#scan), stale link, timeout
+  {
+    const ctx = await newCtx({ geolocation: NYC, permissions: ['geolocation'] });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '#scan');
+    await page.waitForFunction(() => window.__fm.mode === 'live' && window.__fm.pos, null, { timeout: 15000 });
+    check('#scan with granted permission opens a fresh live scan', true);
+    check('#scan intent is removed from the URL', !page.url().includes('#'));
+    const sigs = await page.evaluate(() => window.__fm.signals.filter((s) => s.kind === 'base').map((s) => s.id));
+    check('browser shows current base leads (shared with the widget)', sigs.length >= 3);
+    await ctx.close();
+
+    const ctx2 = await newCtx(); // permission not granted: show start with Scan + Demo
+    const p2 = await ctx2.newPage();
+    await p2.goto(BASE + '#scan');
+    await p2.waitForSelector('.start');
+    check('#scan without permission asks for an explicit tap and offers Demo', /Scan with My Location/.test(await p2.textContent('.start')) && !!(await p2.$('[data-act="start-demo"]')));
+    await p2.screenshot({ path: OUT + '15-scan-intent.png' });
+    await ctx2.close();
+
+    // stale widget link: an hour-old lead no longer shown, new window leads are; time-window rollover in-page
+    const ctx3 = await newCtx({ geolocation: NYC, permissions: ['geolocation'] });
+    const p3 = await ctx3.newPage();
+    await p3.clock.install({ time: new Date('2026-11-30T21:58:00Z') });
+    await p3.goto(BASE + '#scan');
+    await p3.waitForFunction(() => window.__fm.pos && window.__fm.signals.length, null, { timeout: 15000 });
+    const w1 = await p3.evaluate(() => window.__fm.signals.filter((s) => s.kind === 'base').map((s) => s.id));
+    await p3.clock.fastForward('03:05');
+    await p3.waitForTimeout(400);
+    const w2 = await p3.evaluate(() => window.__fm.signals.filter((s) => s.kind === 'base').map((s) => s.id));
+    check('time-window rollover refreshes signals (stale widget leads expire gracefully)', w1.length && w2.length && !w1.some((id) => w2.includes(id)));
+    await ctx3.close();
+
+    // location timeout
+    const ctx4 = await newCtx();
+    const p4 = await ctx4.newPage();
+    await p4.addInitScript(() => { navigator.geolocation.watchPosition = (_s, e) => { setTimeout(() => e({ code: 3, message: 'timeout', TIMEOUT: 3 }), 50); return 1; }; });
+    await p4.goto(BASE);
+    await p4.click('[data-act="start-live"]');
+    await p4.waitForSelector('.note.warn');
+    check('location timeout is explained with Retry and Demo', /waiting|unavailable/i.test(await p4.textContent('#banner')) && !!(await p4.$('[data-act="retry-loc"]')));
+    await ctx4.close();
+  }
+
+  // ---------------------------------------------------------------- 6. Offline shell (service worker) + manifest
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await page.waitForFunction(() => navigator.serviceWorker?.controller || navigator.serviceWorker?.ready.then(() => true), null, { timeout: 10000 });
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await page.waitForTimeout(800);
+    const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.scope);
+    check('service worker registered with the repo subpath scope', scope?.endsWith('/fieldmarks/'), scope);
+    const man = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+    check('manifest resolves under the subpath', man.start_url === './' && man.icons.length >= 3);
+    await ctx.setOffline(true);
+    await page.reload();
+    await page.waitForSelector('[data-act="start-demo"]', { timeout: 8000 });
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    check('game shell + Demo work offline', true);
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 7. Small phone layout + reduced motion
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone SE'], reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check('no horizontal overflow at 320–375 px', !overflow);
+    const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent && (b.getBoundingClientRect().height < 40 || b.getBoundingClientRect().width < 40)).map((b) => (b.getAttribute('aria-label') || b.textContent.trim()).slice(0, 24) + ' ' + Math.round(b.getBoundingClientRect().height)));
+    check('tap targets ≥ 40 px', small.length === 0, small.join(', '));
+    await page.screenshot({ path: OUT + '16-iphone-se.png' });
+    await page.click('.list .sig');
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle .intent');
+    const anim = await page.evaluate(() => getComputedStyle(document.querySelector('.arena .art svg')).animationName);
+    check('reduced motion disables battle animation', anim === 'none', anim);
+    await page.screenshot({ path: OUT + '17-iphone-se-battle.png', fullPage: true });
+    await ctx.close();
+  }
+} catch (e) {
+  check('e2e run completed without exceptions', false, String(e?.stack || e));
+} finally {
+  await browser.close();
+  if (server) await new Promise((r) => server.httpServer.close(r));
+}
+const failed = results.filter((r) => !r.ok);
+writeFileSync(OUT + 'results.json', JSON.stringify(results, null, 2));
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);

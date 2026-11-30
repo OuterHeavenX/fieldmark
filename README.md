@@ -1,0 +1,193 @@
+# Fieldmarks
+
+*A pocket field-journal RPG that turns the streets around you into a small playable map.*
+
+Places leave behind living impressions called **Fieldmarks**: a train passing at night, wind through a vacant lot, rain on a sidewalk. You're a field researcher. You find these impressions, stabilize them in short turn-based encounters, and record them in your **Field Guide**. Fieldmarks you capture become companions with their own abilities.
+
+- **Play:** https://outerheavenx.github.io/fieldmarks/ (opens on iPhone Safari with zero setup; tap **Play Demo** if you don't want to share your location)
+- **Widget script:** [`scriptable/FieldmarksScanner.js`](scriptable/FieldmarksScanner.js), also served at https://outerheavenx.github.io/fieldmarks/FieldmarksScanner.js
+- **Stack:** TypeScript + Vite, static build, no framework, about 40 kB gzipped JS. Canvas map renderer fed by vector tiles.
+
+## Run locally
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/fieldmarks/
+npm test           # unit tests, including widget ↔ browser seed parity
+npm run build      # regenerates the widget, type-checks, builds dist/ for /fieldmarks/
+npm run preview    # serve dist/ at http://localhost:4173/fieldmarks/
+npm run e2e        # Playwright checks against the production build (emulated iPhone, mocked GPS)
+```
+
+`FM_BASE=/ npm run build` builds for root hosting. `FM_GAME_URL=… npm run widget` points the widget at another deployment.
+
+Geolocation needs HTTPS (or `localhost`). To test on a phone over your LAN, use Demo mode or an HTTPS tunnel.
+
+## The first ten minutes
+
+1. **Use My Location** or **Play Demo**.
+2. A small illustrated map is centered on you, and a warm *Chapter signal* sits right beside you.
+3. Tap it to see its clue, difficulty (★) and distance.
+4. In the encounter, read the telegraphed **Next action**. **Probe** it into the capture band (Flux ≤ 50%), **Attune** to steady it, then **Bind**.
+5. On capture, the Field Guide entry fills in and you earn XP and, at level-up, skill points.
+6. **Equip** your new companion. Its ability is a free action in the next encounter.
+7. Follow a trail of clues, using **Survey** (stationary) or by studying signals, to a Railknell. It teaches a different strategy: Brace its charged Toll.
+
+### Chapter 1: The Quiet Signal (about 30–45 minutes)
+
+| Step | Goal | Teaches |
+|---|---|---|
+| 1 | Capture the warm flicker (guided) | Probe → Attune → Bind |
+| 2 | Equip a companion | Companions |
+| 3 | Follow the hum: 3 clues from Survey or nearby signals | Stationary play, scanning |
+| 4 | **Read the Charge**: capture a Railknell, Brace 2 released charges | Telegraphs and Brace |
+| 5 | **Focus Discipline**: in one encounter Attune ×2 and use companions ×2, then capture | Focus economy, companions |
+| 6 | **Field Survey**: catalog 6 different Fieldmarks | Exploration, habitats, hours |
+| 7 | **The Last Departure**: the Midnight Terminus | Combines telegraphs, Focus and companions |
+
+Afterwards, exploration continues. Rare Fieldmarks leave clues in the Field Guide, for example Fogloom: *"Near water after dark. Listen for three short chimes."* (The game plays three chimes and draws ripples on the signal.)
+
+Every chapter step can be completed from any location or entirely in Demo mode. Chapter leads always appear beside the player and never depend on terrain data.
+
+## Rules
+
+**Player.** Level, XP, HP and Focus. Three attributes, raised with one skill point per level:
+
+- **Power**: +4 Probe damage per point, stronger Focused Strike.
+- **Perception**: +3% capture odds per point, faster Survey cooldown, +Focus every 2 points.
+- **Resolve**: +6 max HP per point, +8% Brace reduction per point.
+
+**Abilities.**
+
+- Available from the start: **Probe** (controlled Flux damage, +1 Focus, the first one reveals a behavior note), **Brace** (reduce the next hit and restore 2 Focus; bracing a *released charge* leaves the Fieldmark **Exposed**), **Attune** (2 Focus: +1 Steady, max 3) and **Bind** (capture).
+- Unlocked with skill points: **Focused Strike** (Power, Lv 2), **Read Timing** (Perception, Lv 2) and **Hold Fast** (Resolve, Lv 3).
+
+**Capture formula.** This is documented in `src/game/battle.ts`. The result is always clamped to 5%–95%.
+
+```
+p = 0.20
+  + 0.30 if Flux ≤ 50% (capture band), else −min(0.30, (flux% − 50%) × 0.6)
+  + 0.10 × Steady (max 3)          + 0.03 × Perception
+  + 0.15 if Exposed                + timing bonuses (Read Timing 0.15, Lantern Read 0.12, Last Call 0.20)
+  + 0.10 × failed Binds this encounter (familiarity, so failures never become a grind)
+  + 0.25 Guided (first encounter only)
+  − rarity (uncommon 0.05, rare 0.12, chapter boss 0.15)
+```
+
+A failed Bind costs one Steady stack, adds 8% Flux and gives the Fieldmark its turn. The roll is seeded from the encounter key plus a save nonce, so reloading can't re-roll it. Probes can't drop Flux below 8%, so damage stays controlled. The UI always shows the next enemy action, the bind chance, and every factor affecting it.
+
+**Defeat and leaving.** You can leave at any time. The signal stays and only progress inside that encounter is lost. After a defeat you catch your breath for 30 seconds, then retry.
+
+**Companions.** Equip up to two. Each species has one support ability: a free quick action, one per turn, with a cooldown.
+
+**Duplicates.** A repeat capture gives research credit (research levels at 1, 3 and 5 captures) and half XP. Each encounter rewards once.
+
+**Fieldmarks.** There are 12 original species across five habitats: Urban, Water, Green, Transit, plus a chapter boss. They are Porchlight Moth, Crosswalk Choir, Rainprint, Railknell, Rootscript, Windowwake, Curbsprout, Turnstile Hare, Fogloom, Hedgewhistle, Static Lark and Midnight Terminus. All art is original inline SVG, and silhouettes are shown until a species is observed.
+
+## Map source
+
+The default source is **[OpenFreeMap](https://openfreemap.org)** vector tiles in the OpenMapTiles schema, with data © OpenStreetMap contributors. It needs no key or account.
+
+- **Terms**, checked on 2026-11-30 against openfreemap.org and /tos: the public instance is free with no registration, no API keys and no request limits, and commercial use is allowed. Attribution is required: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". Bulk or offline downloads are allowed only within strict limits. **Fieldmarks does not cache tiles offline**, and the service worker ignores all cross-origin requests.
+- **Attribution** stays visible on the map at all times.
+- **Network.** The game fetches `https://tiles.openfreemap.org/planet` (the versioned TileJSON) and then 1–4 z14 `.pbf` tiles per area. CORS is `*`. The end-to-end test checks that live mode makes no other third-party requests.
+- **Rendering.** `src/map/renderer.ts` draws roads, paths, parks, water, rail and buildings on a canvas in a subdued field-journal palette.
+- **Isolation.** Provider-specific code lives only in `src/map/openfreemap.ts`, which implements the `MapSource` interface in `src/map/types.ts`. To switch providers, write another `MapSource`.
+- **Habitat.** `src/map/habitat.ts` classifies each cell as water, green, transit (surface rail or stations; tunnels are ignored), urban or neutral, using only what the tiles expose.
+- **Fallback.** If tiles fail, the game shows a clearly labelled **Procedural area view**. Habitat becomes neutral and play continues.
+
+## Location and privacy
+
+- Location is requested **only after you tap**, watched **only while the page is visible** (the watch stops when hidden) and kept **in memory**.
+- **Saves, URLs, logs and Scriptable files never contain coordinates.** Encounter claims and survey records are stored as one-way hashes, so saves don't even contain cell ids. Import rejects files that contain location fields.
+- There are no analytics, trackers, accounts or location history.
+- The map provider can infer the general area you're viewing from which tiles are requested. That's true of every map provider. Demo mode makes no third-party requests.
+- Denied permission, timeouts, poor accuracy (shown as ±m when it affects play) and stale fixes each get a clear message, with Retry and Demo options.
+
+## World generation
+
+The world is divided into coarse cells, about 280 m tall, with longitude width scaled by latitude. Each cell has **2 base slots**, generated from a shared deterministic seed: `hash(cell, slot, hourly window)`. Time of day uses the player's local time. These base slots are exactly what the widget computes.
+
+The browser adds extras on top:
+
+- **1 terrain slot** per cell, based on mapped habitat.
+- **Survey** leads, one per cooldown, available without walking.
+- **Chapter** leads.
+
+Signals within 450 m are playable from where you stand. They're abstract impressions, not destinations. There are no turn-by-turn directions and nothing requires entering a building or crossing a road.
+
+**Hysteresis.** You only change cells once a fix is more than 40 m inside a neighbor with accuracy of 150 m or better, so GPS drift at an edge doesn't reset signals.
+
+**Consumed encounters** are saved, so reloading never regenerates a reward.
+
+## Saves
+
+Progress lives in **IndexedDB**, falling back to localStorage, under a versioned schema (`schema: 1`). A save holds chapter state, XP, skills, journal, companions, encounter claims, settings and the **battle resume state**.
+
+- The battle is saved after every turn.
+- Turns are locked to the turn number shown in the UI, so double taps resolve once.
+- Rewards are written in the same save write that clears the battle, so a reload can't double-award.
+
+**Researcher → Export / Import** makes validated backups. iOS can evict website storage for sites you haven't opened in a while, and private tabs don't persist, so export now and then.
+
+Live and Demo progress are kept separate.
+
+## Scriptable Field Scanner widget (optional)
+
+1. Install **Scriptable** from the App Store.
+2. Open [`FieldmarksScanner.js`](https://outerheavenx.github.io/fieldmarks/FieldmarksScanner.js), select all, and copy.
+3. In Scriptable, tap **+**, paste, and name it *Fieldmarks Scanner*.
+4. **Run it once inside Scriptable** (▶︎) and allow location if asked. A medium preview appears.
+5. On the Home Screen, long-press → **+** → **Scriptable** → small or medium widget → long-press it → **Edit Widget** → Script: *Fieldmarks Scanner*.
+
+What it does:
+
+- Computes the **same base leads** as the browser, from the same `src/shared/core.ts`, bundled by `scripts/build-widget.mjs` with no Node imports.
+- Shows broad signal clues and difficulty, the last scan time and when leads shift.
+- Uses `refreshAfterDate` to suggest a refresh just after the hourly rollover. iOS decides when refreshes actually happen, so after the rollover the widget says *"Leads have shifted · tap to rescan"*.
+
+Privacy and links:
+
+- If location is unavailable or worse than ±1.5 km, it shows **"Open to scan"**.
+- Tapping always opens `https://outerheavenx.github.io/fieldmarks/#scan`. The link is a static intent with no coordinates, cell id or history.
+- The game then takes a fresh location in Safari. If Safari doesn't have permission, you'll see a Scan button and Demo.
+- The widget writes no files and shows no level or collection counts. Saves stay in the browser and there's no sharing mechanism.
+
+Parity is tested in `tests/parity.test.ts`. It runs the **generated** script in a mocked Scriptable runtime and compares it with the TypeScript core on fixed coordinates and timestamps. It also checks that every widget lead exists in the browser's base pool.
+
+## Deployment
+
+`.github/workflows/pages.yml` runs tests, builds with `FM_BASE=/<repo>/`, copies the widget into `dist/`, and deploys with the official Pages actions (`pages: write`, `id-token: write`).
+
+In the repository: **Settings → Pages → Source: GitHub Actions**.
+
+All asset paths, the manifest (`start_url`/`scope` `./`) and the service worker scope (`/fieldmarks/`) are relative to the subpath.
+
+## Real-iPhone acceptance checklist
+
+- [ ] Open the live link in Safari with no setup. The start screen appears in under 2 s on LTE.
+- [ ] **Play Demo**: capture the warm flicker in about 2 minutes, equip it, use Lantern Read next encounter.
+- [ ] **Use My Location**: the permission prompt appears only after the tap. The map shows your real streets with attribution, and a chapter signal is beside you.
+- [ ] Deny location (or set it to *Never*): a clear explanation appears, plus Demo.
+- [ ] Walk about 300 m: the cell changes and signals update. Standing still at a cell edge does not flicker.
+- [ ] Lock the phone mid-battle, reopen: the encounter resumes on the same turn.
+- [ ] Airplane mode: the shell and Demo still load. Live shows the procedural view label.
+- [ ] Add to Home Screen: the icon, standalone launch, safe areas and toolbar all look right.
+- [ ] Mute toggle silences sound. With iOS Reduce Motion on, animations stop.
+- [ ] Export a save, then import it again.
+- [ ] Scriptable: paste, run once, add small and medium widgets. Leads and scan time show. Tapping opens `#scan` and the browser scans freshly.
+- [ ] Scriptable with location off: the widget shows "Open to scan" and the link still works.
+
+## Project layout
+
+```
+src/shared/      pure core shared with the widget (cells, windows, seeds, base pool)
+src/game/        battle engine, profile/progression, chapter, encounter assembly
+src/map/         MapSource interface, OpenFreeMap, demo map, procedural fallback, habitat, renderer
+src/geo/         visibility-aware location controller, cell hysteresis
+src/store/       versioned IndexedDB save, validation, import/export
+src/art, audio   original SVG creatures, synthesized sounds (no asset files)
+scriptable/      widget template + generated FieldmarksScanner.js
+tests/           vitest unit tests (+ mocked Scriptable runtime)
+e2e/run.mjs      Playwright end-to-end checks + screenshots
+```

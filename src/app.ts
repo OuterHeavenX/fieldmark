@@ -1,0 +1,801 @@
+import './style.css';
+import { creatureSvg } from './art/creatures';
+import { sfx, setMuted } from './audio';
+import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
+import { HABITAT_LABEL, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
+import {
+  act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
+  useCompanion, type BattleEvent, type BattleState,
+} from './game/battle';
+import { ASSIGNMENTS, onEquip, onSurvey, resolveBattle, stepInfo, type BattleResult } from './game/chapter';
+import { buildSignals, makeSurvey, type Signal } from './game/encounters';
+import {
+  canUnlock, currentHp, equip, maxHp, observe, pruneClaims, researchLevel, snapshot, spendAttr, surveyCooldownMs, unlock,
+  xpToNext, type Mode, type Profile, MAX_ATTR,
+} from './game/profile';
+import { CellTracker } from './geo/cellTracker';
+import { LocationController, POOR_ACCURACY_M, UNUSABLE_ACCURACY_M } from './geo/location';
+import { demoLatLon, demoSource } from './map/demo';
+import { classifyCell } from './map/habitat';
+import { openFreeMap } from './map/openfreemap';
+import { proceduralSource } from './map/procedural';
+import { MapRenderer } from './map/renderer';
+import { latToY, lonToX, type MapFeature, type MapSource } from './map/types';
+import { cellBounds, cellKey, neighborhood, PLAY_RADIUS_M, timeWindow, type Cell } from './shared/core';
+import { ensureProfile, exportSave, importSave, loadSave, storageKind, writeSave, type SaveFile } from './store/save';
+
+type View = 'explore' | 'battle' | 'guide' | 'researcher';
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const HAB_COLOR: Record<Habitat, string> = { urban: '#ff8a3d', water: '#33b6e0', green: '#5fd16a', transit: '#b07cff', neutral: '#cfc4ad' };
+const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const INTENT_ICON: Record<string, string> = { strike: '⚔︎', charge: '⏳', release: '💥', drain: '🌀', surge: '⬆︎', flicker: '◌', gather: '✧' };
+
+const ICONS = {
+  explore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>',
+  battle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+  guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 1 2-2h13"/><path d="M9 7h6"/></svg>',
+  researcher: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
+};
+
+export class App {
+  save!: SaveFile;
+  mode: Mode | null = null;
+  p!: Profile;
+  loc = new LocationController();
+  tracker = new CellTracker();
+  pos: { lat: number; lon: number; accuracy: number; at: number } | null = null;
+  cell: Cell | null = null;
+  source: MapSource = demoSource;
+  mapState: 'idle' | 'loading' | 'ok' | 'failed' = 'idle';
+  feats: MapFeature[] = [];
+  habitat = new Map<string, Habitat>();
+  signals: Signal[] = [];
+  selected: string | null = null;
+  view: View = 'explore';
+  busy = false;
+  lastBattle: BattleState | null = null;
+  sheetOpen = true;
+  follow = true;
+  guideFilter: { hab: Habitat | 'all'; state: 'all' | 'unknown' | 'observed' | 'cataloged' } = { hab: 'all', state: 'all' };
+  locMessage = '';
+  renderer!: MapRenderer;
+  lastWindow = timeWindow(Date.now());
+  private mapLoadSeq = 0;
+  private chimed = new Set<string>();
+  private raf = 0;
+  root: HTMLElement;
+
+  constructor(root: HTMLElement) { this.root = root; }
+
+  get tz() { return -new Date().getTimezoneOffset(); }
+  now() { return Date.now(); }
+
+  // ------------------------------------------------------------------ boot
+  async boot() {
+    this.save = await loadSave();
+    setMuted(this.save.settings.muted);
+    this.applyMotion();
+    this.buildShell();
+    this.loc.on((s) => this.onLocation(s.status, s.message));
+    window.addEventListener('hashchange', () => { if (location.hash === '#scan') void this.handleScanIntent(); });
+    setInterval(() => this.tick(), 5000);
+    const scan = location.hash === '#scan';
+    if (scan) history.replaceState(null, '', location.pathname + location.search);
+    if (scan) return this.handleScanIntent();
+    if (this.save.lastMode === 'demo') return this.enterMode('demo');
+    if (this.save.lastMode === 'live' && (await geoPermission()) === 'granted') return this.enterMode('live');
+    this.showStart(false);
+  }
+
+  async handleScanIntent() {
+    // Widget launch: always get a fresh browser fix. Never reads anything from the URL but the static intent.
+    if ((await geoPermission()) === 'granted') { await this.enterMode('live'); this.toast('Scanning with a fresh location…'); }
+    else this.showStart(true);
+  }
+
+  applyMotion() {
+    const rm = this.save.settings.reducedMotion;
+    document.documentElement.classList.toggle('rm', rm === 'on');
+    document.documentElement.classList.toggle('rm-auto', rm === 'system');
+  }
+  get reducedMotion() {
+    const rm = this.save.settings.reducedMotion;
+    return rm === 'on' || (rm === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  buildShell() {
+    this.root.innerHTML = `
+      <header class="topbar">
+        <span class="badge" id="modeBadge">—</span>
+        <button class="goal" id="goalPill" data-act="goal"><small>Chapter 1 · The Quiet Signal</small><span id="goalText">…</span></button>
+        <button class="iconbtn" data-act="mute" id="muteBtn" aria-label="Mute sound">🔊</button>
+      </header>
+      <main>
+        <section class="view active" id="v-explore" aria-label="Explore">
+          <canvas id="map" aria-label="Map of nearby signals. Use the signal list below for an accessible alternative."></canvas>
+          <div class="banner" id="banner"></div>
+          <div class="map-ui">
+            <button class="fab" data-act="recenter" aria-label="Recenter on you">◎</button>
+            <button class="fab" data-act="zoom" data-d="0.6" aria-label="Zoom in">＋</button>
+            <button class="fab" data-act="zoom" data-d="-0.6" aria-label="Zoom out">－</button>
+          </div>
+          <div class="dpad" id="dpad" hidden>
+            <span></span><button data-act="move" data-dx="0" data-dy="1" aria-label="Walk north">▲</button><span></span>
+            <button data-act="move" data-dx="-1" data-dy="0" aria-label="Walk west">◀</button><button class="c" data-act="demohome" aria-label="Return to the demo starting point">DEMO</button><button data-act="move" data-dx="1" data-dy="0" aria-label="Walk east">▶</button>
+            <span></span><button data-act="move" data-dx="0" data-dy="-1" aria-label="Walk south">▼</button><span></span>
+          </div>
+          <div class="attrib" id="attrib"></div>
+          <div class="sheet" id="sheet"></div>
+        </section>
+        <section class="view" id="v-battle" aria-label="Battle"></section>
+        <section class="view" id="v-guide" aria-label="Field Guide"></section>
+        <section class="view" id="v-researcher" aria-label="Researcher"></section>
+      </main>
+      <nav class="tabbar" aria-label="Main">
+        ${(['explore', 'battle', 'guide', 'researcher'] as View[]).map((v) => `<button data-act="tab" data-v="${v}" id="tab-${v}">${ICONS[v]}<span>${v === 'guide' ? 'Field Guide' : v[0].toUpperCase() + v.slice(1)}</span></button>`).join('')}
+      </nav>
+      <div id="modal"></div><div id="toast" role="status" aria-live="polite"></div><div id="start"></div>`;
+    this.root.addEventListener('click', (e) => this.onClick(e));
+    this.root.addEventListener('change', (e) => this.onChange(e));
+    const canvas = this.root.querySelector<HTMLCanvasElement>('#map')!;
+    this.renderer = new MapRenderer(canvas);
+    this.renderer.onTap = (id) => { if (id) { this.select(id); } };
+    this.renderer.onPan = () => { this.follow = false; };
+    new ResizeObserver(() => { this.renderer.resize(); this.updateSheetHeight(); }).observe(canvas);
+    const loop = (t: number) => {
+      if (this.view === 'explore' && document.visibilityState === 'visible') this.renderer.draw(t);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  // ------------------------------------------------------------------ start / modes
+  showStart(scan: boolean) {
+    const el = this.root.querySelector('#start')!;
+    const has = (m: Mode) => !!this.save.profiles[m];
+    el.innerHTML = `<div class="start" role="dialog" aria-label="Start"><div class="inner">
+      <div class="hero">${creatureSvg('porchlight-moth')}${creatureSvg('rainprint')}${creatureSvg('railknell')}</div>
+      <h1>Fieldmarks</h1>
+      <p class="tag">Places leave behind living impressions. You are the field researcher who finds them, steadies them, and writes them down.</p>
+      ${scan ? `<div class="note">The Field Scanner widget sent you here. Tap below to scan with a fresh location from this browser — or continue in Demo if location isn't allowed here.</div>` : ''}
+      <button class="btn primary wide" data-act="start-live">${scan ? 'Scan with My Location' : has('live') ? 'Continue with My Location' : 'Use My Location'}<small>Your surroundings become the map</small></button>
+      <button class="btn blue wide" data-act="start-demo">${has('demo') ? 'Continue Demo' : 'Play Demo'}<small>Fictional neighborhood, pretend walking, full chapter</small></button>
+      <p class="fine">Location is requested only after you tap, used only while the game is open and visible, and kept in memory — never in saves, links or logs. No accounts, analytics or trackers. ${esc(openFreeMap.privacyNote)}</p>
+      <p class="fine">Live and Demo progress are kept separate. Saves live in this browser; export a backup from Researcher.</p>
+    </div></div>`;
+  }
+
+  async enterMode(mode: Mode) {
+    if (this.mode === 'live' && mode !== 'live') this.loc.stop();
+    this.mode = mode;
+    this.p = ensureProfile(this.save, mode, this.now());
+    pruneClaims(this.p, timeWindow(this.now()));
+    this.save.lastMode = mode;
+    void this.persist();
+    this.root.querySelector('#start')!.innerHTML = '';
+    this.source = mode === 'demo' ? demoSource : openFreeMap;
+    this.tracker.reset();
+    this.pos = null; this.cell = null; this.feats = []; this.habitat.clear(); this.signals = []; this.selected = null; this.follow = true;
+    this.mapState = 'idle';
+    (this.root.querySelector('#dpad') as HTMLElement).hidden = mode !== 'demo';
+    if (mode === 'demo') this.setDemoPos();
+    else { this.locMessage = ''; this.loc.start(); }
+    this.renderAll();
+    if (this.p.battle) this.setView('battle');
+    else this.setView('explore');
+  }
+
+  setDemoPos() {
+    const ll = demoLatLon(this.p.demoPos.x, this.p.demoPos.y);
+    this.onFix(ll.lat, ll.lon, 5, this.now());
+  }
+
+  onLocation(status: string, message: string) {
+    if (this.mode !== 'live') return;
+    this.locMessage = message;
+    const f = this.loc.fix;
+    if (status === 'active' && f) this.onFix(f.lat, f.lon, f.accuracy, f.at);
+    else this.renderBanner();
+  }
+
+  onFix(lat: number, lon: number, accuracy: number, at: number) {
+    if (accuracy > UNUSABLE_ACCURACY_M && !this.pos) { this.renderBanner(); return; }
+    if (accuracy > UNUSABLE_ACCURACY_M) { this.renderBanner(); return; }
+    this.pos = { lat, lon, accuracy, at };
+    const { cell, changed } = this.tracker.update(lat, lon, accuracy);
+    this.cell = cell;
+    if (changed) void this.loadMap();
+    this.refreshSignals();
+    if (this.follow) this.centerOnPlayer();
+    this.renderBanner();
+  }
+
+  centerOnPlayer() {
+    if (!this.pos) return;
+    this.renderer.cx = lonToX(this.pos.lon);
+    this.renderer.cy = latToY(this.pos.lat);
+  }
+
+  async loadMap() {
+    if (!this.cell) return;
+    const seq = ++this.mapLoadSeq;
+    const cells = neighborhood(this.cell);
+    const b0 = cellBounds(cells[0]), b8 = cellBounds(cells[8]);
+    const bounds = { minX: lonToX(Math.min(b0.west, b8.west)), maxX: lonToX(Math.max(b0.east, b8.east)), minY: latToY(b8.north), maxY: latToY(b0.south) };
+    const pad = (bounds.maxX - bounds.minX) * 0.25;
+    bounds.minX -= pad; bounds.maxX += pad; bounds.minY -= pad; bounds.maxY += pad;
+    this.mapState = 'loading';
+    this.renderBanner();
+    let feats: MapFeature[]; let ok = true;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12_000);
+    try {
+      if ((window as any).__FM_FORCE_MAP_FAIL) throw new Error('forced');
+      feats = await this.source.load(bounds, ctl.signal);
+    } catch {
+      ok = false;
+      feats = await proceduralSource.load(bounds);
+    } finally { clearTimeout(timer); }
+    if (seq !== this.mapLoadSeq) return;
+    this.feats = feats;
+    this.mapState = ok ? 'ok' : 'failed';
+    this.habitat.clear();
+    for (const c of cells) this.habitat.set(cellKey(c), ok ? classifyCell(c, feats) : 'neutral');
+    this.renderer.feats = feats;
+    this.refreshSignals();
+    this.renderBanner();
+  }
+
+  refreshSignals() {
+    if (!this.pos || !this.cell || !this.mode) { this.signals = []; this.renderSheet(); return; }
+    this.signals = buildSignals({ lat: this.pos.lat, lon: this.pos.lon, cell: this.cell, now: this.now(), tzOffsetMin: this.tz, habitatOf: (k) => this.habitat.get(k) ?? 'neutral', profile: this.p });
+    if (this.selected && !this.signals.find((s) => s.id === this.selected)) this.selected = null;
+    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); this.toast('♪ ♪ ♪ Three short chimes, somewhere near water…'); }
+    const r = this.renderer;
+    r.player = { x: lonToX(this.pos.lon), y: latToY(this.pos.lat), accPx: 0 };
+    const mpu = 40075016.686 * Math.cos((this.pos.lat * Math.PI) / 180);
+    r.metersPerUnit = mpu;
+    const pxPerM = r.scale() / mpu;
+    r.player.accPx = this.pos.accuracy * pxPerM;
+    r.radiusPx = PLAY_RADIUS_M * pxPerM;
+    r.reducedMotion = this.reducedMotion;
+    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId] }));
+    this.renderSheet();
+  }
+
+  tick() {
+    if (!this.mode) return;
+    const w = timeWindow(this.now());
+    if (w !== this.lastWindow) { this.lastWindow = w; pruneClaims(this.p, w); this.refreshSignals(); this.toast('The hour turned — signals have shifted.'); }
+    if (this.view === 'explore') { this.renderSheet(); this.renderBanner(); }
+  }
+
+  // ------------------------------------------------------------------ persistence
+  persist() { return writeSave(this.save); }
+
+  // ------------------------------------------------------------------ events
+  onClick(e: Event) {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!t) return;
+    const a = t.dataset.act!;
+    if (t.getAttribute('aria-disabled') === 'true') { if (t.dataset.why) this.toast(t.dataset.why); return; }
+    switch (a) {
+      case 'start-live': sfx.tap(); void this.enterMode('live'); break;
+      case 'start-demo': sfx.tap(); void this.enterMode('demo'); break;
+      case 'tab': this.setView(t.dataset.v as View); break;
+      case 'goal': this.setView('explore'); this.sheetOpen = true; this.renderSheet(); break;
+      case 'mute': this.save.settings.muted = !this.save.settings.muted; setMuted(this.save.settings.muted); void this.persist(); this.renderTop(); break;
+      case 'recenter': this.follow = true; this.centerOnPlayer(); break;
+      case 'zoom': this.renderer.zoom = Math.max(14.8, Math.min(18, this.renderer.zoom + Number(t.dataset.d))); this.refreshSignals(); break;
+      case 'move': this.moveDemo(Number(t.dataset.dx), Number(t.dataset.dy)); break;
+      case 'demohome': this.p.demoPos = { x: 0, y: 0 }; void this.persist(); this.follow = true; this.setDemoPos(); break;
+      case 'sheet': this.sheetOpen = !this.sheetOpen; this.renderSheet(); break;
+      case 'select': this.select(t.dataset.id!); break;
+      case 'begin': void this.beginEncounter(t.dataset.id!); break;
+      case 'survey': this.survey(); break;
+      case 'retry-map': void this.loadMap(); break;
+      case 'retry-loc': this.loc.stop(); this.loc.start(); this.renderBanner(); break;
+      case 'to-demo': void this.enterMode('demo'); break;
+      case 'to-live': void this.enterMode('live'); break;
+      case 'act': void this.playerAct(t.dataset.id as AbilityId, Number(t.dataset.turn)); break;
+      case 'comp': void this.companionAct(t.dataset.id!, Number(t.dataset.turn)); break;
+      case 'leave': this.confirmLeave(); break;
+      case 'leave-yes': void this.leaveBattle(); break;
+      case 'close': this.closeModal(); break;
+      case 'result-equip': this.doEquip(t.dataset.id!); this.closeModal(); this.setView('explore'); break;
+      case 'result-map': this.closeModal(); this.setView('explore'); break;
+      case 'result-guide': this.closeModal(); this.setView('guide'); this.openEntry(t.dataset.id!); break;
+      case 'gfilter-h': this.guideFilter.hab = t.dataset.v as any; this.renderGuide(); break;
+      case 'gfilter-s': this.guideFilter.state = t.dataset.v as any; this.renderGuide(); break;
+      case 'entry': this.openEntry(t.dataset.id!); break;
+      case 'equip': this.doEquip(t.dataset.id!); break;
+      case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
+      case 'unlock': if (unlock(this.p, t.dataset.id as AbilityId)) { sfx.levelUp(); void this.persist(); this.renderResearcher(); } break;
+      case 'export': this.doExport(); break;
+      case 'import': (this.root.querySelector('#importFile') as HTMLInputElement)?.click(); break;
+      case 'motion': this.save.settings.reducedMotion = t.dataset.v as any; this.applyMotion(); void this.persist(); this.renderResearcher(); break;
+      case 'reset-mode': this.confirmReset(); break;
+      case 'reset-yes': this.doReset(); break;
+    }
+  }
+
+  onChange(e: Event) {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'importFile' && t.files?.[0]) {
+      const f = t.files[0];
+      void f.text().then((txt) => this.doImport(txt));
+      t.value = '';
+    }
+  }
+
+  setView(v: View) {
+    this.view = v;
+    for (const id of ['explore', 'battle', 'guide', 'researcher']) {
+      this.root.querySelector(`#v-${id}`)!.classList.toggle('active', id === v);
+      const tb = this.root.querySelector(`#tab-${id}`)!;
+      if (id === v) tb.setAttribute('aria-current', 'page'); else tb.removeAttribute('aria-current');
+    }
+    if (v === 'explore') { this.renderer.resize(); this.refreshSignals(); this.renderBanner(); }
+    if (v === 'battle') this.renderBattle();
+    if (v === 'guide') this.renderGuide();
+    if (v === 'researcher') this.renderResearcher();
+    this.renderTop();
+  }
+
+  renderAll() { this.renderTop(); this.renderBanner(); this.renderSheet(); }
+
+  renderTop() {
+    if (!this.mode) return;
+    const b = this.root.querySelector('#modeBadge')!;
+    b.textContent = this.mode === 'demo' ? 'Demo' : 'Live';
+    b.className = 'badge' + (this.mode === 'live' ? ' live' : '');
+    this.root.querySelector('#goalText')!.textContent = stepInfo(this.p).goal;
+    const m = this.root.querySelector('#muteBtn')!;
+    m.textContent = this.save.settings.muted ? '🔇' : '🔊';
+    m.setAttribute('aria-label', this.save.settings.muted ? 'Unmute sound' : 'Mute sound');
+    m.setAttribute('aria-pressed', String(this.save.settings.muted));
+    const bt = this.root.querySelector('#tab-battle')!;
+    bt.querySelector('.dot')?.remove();
+    if (this.p.battle) bt.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Encounter in progress"></i>');
+    this.root.querySelector('#attrib')!.innerHTML = this.mapState === 'failed' ? proceduralSource.attributionHtml : this.source.attributionHtml;
+  }
+
+  renderBanner() {
+    const el = this.root.querySelector('#banner');
+    if (!el || !this.mode) return;
+    const notes: string[] = [];
+    if (this.mode === 'demo') notes.push(`<div class="note"><b>Demo mode</b> · Marrow Bend is fictional. Use the arrows to pretend-walk.</div>`);
+    if (this.mode === 'live') {
+      const st = this.loc.status;
+      if (st === 'denied') notes.push(`<div class="note bad"><b>Location permission denied.</b> To play with your surroundings, allow location for this site (iPhone: Settings › Privacy & Security › Location Services › Safari Websites, or the aA menu › Website Settings), then retry. Or play Demo.<div class="row"><button class="btn" data-act="retry-loc">Retry</button><button class="btn blue" data-act="to-demo">Play Demo</button></div></div>`);
+      else if (st === 'insecure' || st === 'unsupported') notes.push(`<div class="note bad">${esc(this.locMessage)} <button class="btn blue" data-act="to-demo">Play Demo</button></div>`);
+      else if (!this.pos) {
+        const fx = this.loc.fix;
+        if (fx && fx.accuracy > UNUSABLE_ACCURACY_M) notes.push(`<div class="note warn"><b>Location too imprecise</b> (±${fmtDist(fx.accuracy)}). Move near a window or wait a moment.<div class="row"><button class="btn" data-act="retry-loc">Retry</button><button class="btn blue" data-act="to-demo">Play Demo</button></div></div>`);
+        else if (st === 'timeout' || st === 'unavailable') notes.push(`<div class="note warn">${esc(this.locMessage || 'Waiting for a location fix…')}<div class="row"><button class="btn" data-act="retry-loc">Retry</button><button class="btn blue" data-act="to-demo">Play Demo</button></div></div>`);
+        else notes.push(`<div class="note">Finding you… <span class="muted">(allow location when asked)</span></div>`);
+      } else {
+        const q = this.loc.quality();
+        if (q === 'stale') notes.push(`<div class="note warn">Last fix ${Math.round((this.now() - this.pos.at) / 60000)} min ago — waiting for an update. Signals stay playable.</div>`);
+        else if (this.pos.accuracy > POOR_ACCURACY_M) notes.push(`<div class="note warn">GPS accuracy ±${fmtDist(this.pos.accuracy)}. Signals within ${PLAY_RADIUS_M} m stay playable; your area won't shift until accuracy improves.</div>`);
+      }
+    }
+    if (this.mapState === 'loading') notes.push(`<div class="note">Sketching the neighborhood…</div>`);
+    if (this.mapState === 'failed') notes.push(`<div class="note warn"><b>Procedural area view</b> — map tiles couldn't load, so this is a sketch, not your real streets. Every signal is still playable.<div class="row"><button class="btn" data-act="retry-map">Retry map</button></div></div>`);
+    el.innerHTML = notes.join('');
+    this.renderTop();
+  }
+
+  updateSheetHeight() {
+    const s = this.root.querySelector<HTMLElement>('#sheet');
+    if (!s) return;
+    this.root.querySelector<HTMLElement>('#v-explore')!.style.setProperty('--sheet-h', s.offsetHeight + 'px');
+    if (this.renderer) this.renderer.offsetY = -s.offsetHeight / 2 + 20;
+  }
+
+  signalName(s: Signal) {
+    return this.p.guide[s.speciesId] ? SPECIES_BY_ID[s.speciesId].name : s.kind === 'chapter' ? 'Chapter signal' : 'Unidentified signal';
+  }
+
+  renderSheet() {
+    const el = this.root.querySelector('#sheet');
+    if (!el || !this.mode) return;
+    const info = stepInfo(this.p);
+    const now = this.now();
+    const hp = currentHp(this.p, now);
+    const recovering = now < this.p.recoverUntil;
+    const cd = Math.max(0, this.p.lastSurveyAt + surveyCooldownMs(this.p) - now);
+    const sel = this.signals.find((s) => s.id === this.selected);
+    let html = `<button class="grab" data-act="sheet" aria-expanded="${this.sheetOpen}" aria-label="${this.sheetOpen ? 'Collapse' : 'Expand'} signal list"></button>`;
+    html += `<div class="row between"><div><b>${esc(info.title)}</b><div class="muted" style="font-size:13px">${esc(info.hint)}</div></div></div>`;
+    if (this.sheetOpen) {
+      if (sel) {
+        const known = !!this.p.guide[sel.speciesId];
+        const can = sel.playable && !recovering && !this.p.battle;
+        html += `<div class="card" style="margin:8px 0" id="sigDetail">
+          <div class="detail"><div class="portrait">${creatureSvg(sel.speciesId, { silhouette: !known })}</div>
+          <div><h2 style="font-size:18px">${esc(this.signalName(sel))}</h2>
+            <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span></div>
+            <div class="muted" style="font-size:13px">${sel.kind === 'chapter' ? 'Right beside you' : `≈ ${fmtDist(sel.distance)} away · ${sel.playable ? 'within reach from here' : 'out of reach'}`}</div></div></div>
+          <p style="margin:4px 0 8px"><i>“${esc(sel.clue)}”</i></p>
+          ${this.p.battle ? '<p class="muted">Finish your current encounter first.</p>' : ''}
+          <button class="btn primary wide" data-act="begin" data-id="${sel.id}" ${can ? '' : `aria-disabled="true" data-why="${recovering ? 'Catching your breath…' : 'Out of reach'}"`}>${recovering ? `Catching your breath… ${Math.ceil((this.p.recoverUntil - now) / 1000)}s` : 'Begin encounter'}</button>
+          <p class="fine">Signals are impressions, not destinations — play them from wherever you're standing safely.</p></div>`;
+      }
+      html += `<ul class="list" aria-label="Nearby signals">` + (this.signals.length ? this.signals.slice(0, 8).map((s) => `<li><button class="sig" data-act="select" data-id="${s.id}" aria-pressed="${s.id === this.selected}">
+          <span class="swatch" style="background:${s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat]}">${this.p.guide[s.speciesId] ? '✦' : '?'}</span>
+          <span class="t"><b>${esc(this.signalName(s))}${s.chime ? ' ♪' : ''}</b><small>${s.kind === 'chapter' ? 'beside you' : '≈ ' + fmtDist(s.distance)} · ${esc(s.clue)}</small></span>
+          <span class="stars" aria-label="Difficulty ${s.difficulty}">${stars(s.difficulty)}</span></button></li>`).join('')
+        : `<li class="muted">${this.pos ? 'No signals right now.' : 'Signals appear once you have a position.'}</li>`) + `</ul>`;
+      html += `<div class="row" style="margin-top:8px"><button class="btn wide" data-act="survey" ${!this.pos || cd > 0 ? `aria-disabled="true" data-why="${!this.pos ? 'Needs a position' : 'Survey recharging'}"` : ''}>Survey here${cd > 0 ? ` · ${Math.ceil(cd / 1000)}s` : ''}<small>Stand still and listen for a new lead</small></button></div>`;
+      html += `<p class="fine">HP ${hp}/${maxHp(this.p)}${recovering ? ' · recovering' : ''} · Lv ${this.p.level}${this.p.skillPoints ? ` · <b>${this.p.skillPoints} skill point${this.p.skillPoints > 1 ? 's' : ''}</b> to spend in Researcher` : ''}</p>`;
+    }
+    el.innerHTML = html;
+    this.updateSheetHeight();
+  }
+
+  select(id: string) {
+    sfx.tap();
+    this.selected = id;
+    this.sheetOpen = true;
+    const s = this.signals.find((x) => x.id === id);
+    if (s?.chime) sfx.chimes();
+    this.refreshSignals();
+    this.root.querySelector('#sigDetail')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  moveDemo(dx: number, dy: number) {
+    if (this.mode !== 'demo') return;
+    const step = 40;
+    this.p.demoPos = { x: Math.max(-1300, Math.min(1300, this.p.demoPos.x + dx * step)), y: Math.max(-1300, Math.min(1300, this.p.demoPos.y + dy * step)) };
+    void this.persist();
+    this.follow = true;
+    this.setDemoPos();
+  }
+
+  survey() {
+    if (!this.cell || !this.pos) return;
+    const now = this.now();
+    if (now < this.p.lastSurveyAt + surveyCooldownMs(this.p)) return;
+    const rec = makeSurvey(this.p, this.cell, now, this.tz, this.habitat.get(cellKey(this.cell)) ?? 'neutral');
+    const clue = onSurvey(this.p);
+    void this.persist();
+    sfx.attune();
+    this.refreshSignals();
+    const s = this.signals.find((x) => x.kind === 'survey' && x.speciesId === rec.speciesId);
+    if (s) this.selected = s.id;
+    this.toast(clue ? `Clue: ${clue}` : 'You hold still and listen… a new lead resolves nearby.');
+    this.renderTop();
+    this.refreshSignals();
+  }
+
+  // ------------------------------------------------------------------ battle
+  async beginEncounter(id: string) {
+    const s = this.signals.find((x) => x.id === id);
+    if (!s || this.p.battle || !s.playable) return;
+    const now = this.now();
+    if (now < this.p.recoverUntil) return;
+    const hp = currentHp(this.p, now);
+    observe(this.p, s.speciesId, now);
+    this.p.battle = createBattle({ key: s.key, speciesId: s.speciesId, difficulty: s.difficulty, guided: s.guided, lead: s.lead, player: snapshot(this.p), companions: this.p.companions, nonce: this.p.nonce, hp: Math.max(1, hp) });
+    this.p.hp = hp; this.p.hpAt = now;
+    await this.persist();
+    sfx.tap();
+    this.setView('battle');
+  }
+
+  async playerAct(id: AbilityId, turn: number) {
+    const b = this.p.battle;
+    if (!b || this.busy || b.turn !== turn || b.outcome) return; // double-tap / stale-tap guard
+    this.busy = true;
+    const res = act(b, id);
+    if (res.state === b) { this.busy = false; this.toast(res.events[0]?.text ?? ''); return; }
+    this.p.battle = res.state;
+    await this.persist();
+    this.playEvents(res.events, id);
+    this.renderBattle(res.events);
+    if (res.state.outcome) await this.finishBattle();
+    setTimeout(() => { this.busy = false; }, this.reducedMotion ? 50 : 300);
+  }
+
+  async companionAct(cid: string, turn: number) {
+    const b = this.p.battle;
+    if (!b || this.busy || b.turn !== turn) return;
+    const res = useCompanion(b, cid);
+    if (res.state === b) { this.toast(res.events[0]?.text ?? ''); return; }
+    this.p.battle = res.state;
+    await this.persist();
+    sfx.attune();
+    this.renderBattle(res.events);
+  }
+
+  playEvents(ev: BattleEvent[], id: AbilityId) {
+    if (id === 'probe' || id === 'focused-strike') sfx.probe();
+    if (id === 'brace' || id === 'hold-fast') sfx.brace();
+    if (id === 'attune') sfx.attune();
+    if (ev.some((e) => e.type === 'player-hit')) setTimeout(() => sfx.hurt(), 180);
+    if (ev.some((e) => e.type === 'capture')) sfx.capture();
+    if (ev.some((e) => e.type === 'fail')) sfx.fail();
+  }
+
+  confirmLeave() {
+    this.modal(`<h2>Leave this encounter?</h2><p>The signal stays where it is and you can try again. Progress inside this encounter is lost.</p>
+      <div class="row"><button class="btn primary" data-act="leave-yes">Leave</button><button class="btn" data-act="close">Stay</button></div>`);
+  }
+
+  async leaveBattle() {
+    this.closeModal();
+    if (!this.p.battle) return;
+    this.p.battle = flee(this.p.battle);
+    await this.finishBattle(true);
+  }
+
+  async finishBattle(quiet = false) {
+    const b = this.p.battle;
+    if (!b || !b.outcome) return;
+    this.lastBattle = b;
+    const r = resolveBattle(this.p, b, this.now(), timeWindow(this.now()));
+    await this.persist();
+    if (r.levels) setTimeout(() => sfx.levelUp(), 600);
+    this.refreshSignals();
+    this.renderTop();
+    if (quiet) { this.setView('explore'); if (r.messages.length) this.toast(r.messages.join(' ')); return; }
+    setTimeout(() => this.showResult(b, r), this.reducedMotion ? 50 : 900);
+  }
+
+  showResult(b: BattleState, r: BattleResult) {
+    const sp = bSpecies(b);
+    const g = this.p.guide[sp.id];
+    if (b.outcome === 'captured') {
+      const canEquip = !this.p.companions.includes(sp.id) && this.p.companions.length < 2;
+      this.modal(`<div class="detail"><div class="portrait">${creatureSvg(sp.id)}</div><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
+        <p><b>+${r.xp} XP</b>${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
+        <div class="bar xp" aria-label="XP"><i style="width:${(100 * this.p.xp) / xpToNext(this.p.level)}%"></i></div>
+        <p class="muted">Companion ability — <b>${esc(sp.companion.name)}</b>: ${esc(sp.companion.text)}</p>
+        ${r.alreadyClaimed ? '<p class="muted">This signal was already recorded — no duplicate reward.</p>' : ''}
+        ${r.messages.map((m) => `<p>📓 ${esc(m)}</p>`).join('')}
+        <div style="display:grid;gap:8px">
+          ${canEquip ? `<button class="btn primary wide" data-act="result-equip" data-id="${sp.id}">Equip ${esc(sp.name)} as companion</button>` : ''}
+          <button class="btn wide" data-act="result-guide" data-id="${sp.id}">View Field Guide entry</button>
+          <button class="btn blue wide" data-act="result-map">Back to the map</button></div>`);
+    } else {
+      this.modal(`<h2>${b.outcome === 'defeated' ? 'Overwhelmed' : 'You stepped back'}</h2>
+        <p>${b.outcome === 'defeated' ? `The ${esc(sp.name)} scattered your focus. It hasn't gone anywhere.` : 'The signal lingers. You can return any time.'}</p>
+        ${r.messages.map((m) => `<p>📓 ${esc(m)}</p>`).join('')}
+        <p class="muted">Tip: ${esc(sp.behavior)}</p>
+        <button class="btn blue wide" data-act="result-map">Back to the map</button>`);
+    }
+  }
+
+  renderBattle(events: BattleEvent[] = []) {
+    const el = this.root.querySelector('#v-battle')!;
+    const b = this.p?.battle;
+    if (!b) {
+      el.innerHTML = `<div class="card"><h2>No active encounter</h2><p>Tap a signal on the map, then <b>Begin encounter</b>. Encounters save every turn, so you can close the app and pick up exactly where you left off.</p><button class="btn blue" data-act="tab" data-v="explore">Go to the map</button></div>`;
+      return;
+    }
+    const sp = bSpecies(b);
+    const odds = captureOdds(b);
+    const it = intentAt(b);
+    const depth = forecastDepth(b);
+    const fluxPct = (100 * b.flux) / b.maxFlux;
+    const anim = b.outcome === 'captured' ? 'anim-capture' : events.some((e) => e.type === 'hit') ? 'anim-hit' : (it.kind === 'charge' || it.kind === 'release') ? 'anim-charge' : 'anim-idle';
+    const hitAmt = events.find((e) => e.type === 'hit')?.amount;
+    const ph = events.find((e) => e.type === 'player-hit');
+    const statuses = [
+      b.exposed && '<span class="chip" style="color:var(--good)">Exposed +15%</span>',
+      b.flicker && '<span class="chip">Flickering</span>',
+      b.spent && '<span class="chip">Spent</span>',
+      b.lull && '<span class="chip">Lulled</span>',
+    ].filter(Boolean).join('');
+    const pstat = [
+      b.shield && `<span class="chip">Shield ${b.shield}</span>`, b.decoy && '<span class="chip">Decoy</span>', b.slick && '<span class="chip">Slick Shield ready</span>',
+      b.jolt && '<span class="chip">Jolt</span>', b.interrupt && '<span class="chip">Walk Signal ready</span>', b.tollCharged && '<span class="chip">Toll charging</span>',
+    ].filter(Boolean).join('');
+    const intentText = (x: Intent) => {
+      const m = Math.round(x.power * (1 + 0.25 * (b.difficulty - 1)));
+      switch (x.kind) {
+        case 'strike': return `${x.label} — hits for ~${m}`;
+        case 'charge': return `${x.label} — next move is heavy. Brace or interrupt.`;
+        case 'release': return `${x.label} — heavy hit ~${m}. Brace now!`;
+        case 'drain': return `${x.label} — drains ${x.power} Focus`;
+        case 'surge': case 'gather': return `${x.label} — regains ${x.power}% Flux`;
+        case 'flicker': return `${x.label} — Probes graze next turn`;
+      }
+    };
+    const abil = b.player.unlocked;
+    const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'focused-strike', 'read-timing', 'hold-fast'];
+    el.innerHTML = `
+      <div class="arena ${anim}" id="arena">
+        <div class="foe"><div class="art">${creatureSvg(sp.id)}</div>
+          <div style="flex:1;min-width:0"><div class="row between"><h2 style="font-size:20px">${esc(sp.name)}</h2><span class="stars">${stars(b.difficulty)}</span></div>
+            <div class="row" style="gap:6px"><span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
+            <div style="margin-top:6px" aria-label="Flux ${b.flux} of ${b.maxFlux}"><div class="row between" style="font-size:12px"><span>Flux ${b.flux}/${b.maxFlux}</span><span>band ≤ 50%</span></div><div class="bar flux"><span class="band"></span><i style="width:${fluxPct}%"></i><span class="mark"></span></div></div>
+            <div class="row" style="margin-top:6px;font-size:12px">Steady <span class="pips steady">${[0, 1, 2].map((i) => `<i class="${i < b.steady ? 'on' : ''}"></i>`).join('')}</span></div>
+            <div class="statuses">${statuses}</div></div></div>
+        ${hitAmt ? `<div class="float" style="color:var(--accent)">−${hitAmt}</div>` : ''}
+        ${b.outcome ? '' : `<div class="intent k-${it.kind}" aria-live="polite"><span class="ico" aria-hidden="true">${INTENT_ICON[it.kind]}</span><div><small class="muted">Next action</small><div><b>${esc(intentText(it))}</b></div></div></div>
+        ${depth > 1 ? `<div class="forecast" aria-label="Forecast">${Array.from({ length: depth - 1 }, (_, i) => `<span>then: ${esc(intentAt(b, i + 1).label)}</span>`).join('')}</div>` : ''}`}
+      </div>
+      ${b.outcome ? '' : `
+      <div class="row between strip" aria-label="Your status"><span>HP <b>${b.hp}</b>/${b.maxHp}</span><span class="row" style="gap:4px">Focus <span class="pips">${Array.from({ length: b.maxFocus }, (_, i) => `<i class="${i < b.focus ? 'on' : ''}"></i>`).join('')}</span></span><span>Bind <b>${Math.round(odds.p * 100)}%</b></span></div>
+      <div class="actions">${order.filter((id) => abil.includes(id)).map((id) => {
+        const a = ABILITIES[id]; const c = canUse(b, id);
+        return `<button class="btn ${id === 'bind' ? 'primary' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
+      }).join('')}</div>
+      ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
+        const c = SPECIES_BY_ID[cid]; const r = companionReady(b, cid);
+        return `<button class="btn" data-act="comp" data-id="${cid}" data-turn="${b.turn}" ${r.ok ? '' : `aria-disabled="true" data-why="${esc(r.why!)}"`}>${creatureSvg(cid, { size: 36 })}<span><b>${esc(c.companion.name)}</b><small>${r.ok ? esc(c.companion.text) : esc(r.why!)}</small></span></button>`;
+      }).join('')}</div>` : `<p class="fine">No companions equipped. Capture a Fieldmark and equip it in Researcher.</p>`}`}
+      <div class="card ${ph ? 'player-hit' : ''}" style="padding:10px">
+        <div class="row between"><b>You · Lv ${b.player.level}</b><span style="font-size:13px">HP ${b.hp}/${b.maxHp}</span></div>
+        <div class="bar hp"><i style="width:${(100 * b.hp) / b.maxHp}%"></i></div>
+        <div class="row between" style="margin-top:6px"><span style="font-size:13px">Focus ${b.focus}/${b.maxFocus}</span><span class="pips">${Array.from({ length: b.maxFocus }, (_, i) => `<i class="${i < b.focus ? 'on' : ''}"></i>`).join('')}</span></div>
+        <div class="statuses">${pstat}</div>
+        <div style="margin-top:6px" class="odds"><span>Bind chance</span><b>${Math.round(odds.p * 100)}%</b><span class="muted" style="font-size:12px">${inBand(b) ? 'in the capture band' : 'Probe it into the band first'}</span></div>
+        <div class="factors" aria-label="What affects capture">${odds.factors.map((f) => `<span class="${f.value >= 0 ? 'pos' : 'neg'}">${esc(f.label)} ${f.value >= 0 ? '+' : '−'}${Math.round(Math.abs(f.value) * 100)}%</span>`).join('')}</div>
+      </div>
+      <div class="log" role="log" aria-live="polite" style="margin-top:10px">${b.log.slice(-5).map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+      ${b.outcome ? '' : `<button class="btn ghost wide" style="margin-top:8px" data-act="leave">Leave encounter</button>`}`;
+    this.renderTop();
+  }
+
+  // ------------------------------------------------------------------ guide
+  renderGuide() {
+    const el = this.root.querySelector('#v-guide')!;
+    if (!this.p) return;
+    const obs = SPECIES.filter((s) => this.p.guide[s.id]).length;
+    const cat = SPECIES.filter((s) => this.p.guide[s.id]?.state === 'cataloged').length;
+    const habs: (Habitat | 'all')[] = ['all', 'urban', 'water', 'green', 'transit'];
+    const sts = ['all', 'unknown', 'observed', 'cataloged'] as const;
+    const list = SPECIES.filter((s) => {
+      const st = this.p.guide[s.id]?.state ?? 'unknown';
+      return (this.guideFilter.hab === 'all' || s.habitat === this.guideFilter.hab) && (this.guideFilter.state === 'all' || st === this.guideFilter.state);
+    });
+    el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row" style="gap:16px"><span><b>${obs}</b>/12 observed</span><span><b>${cat}</b>/12 cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
+      <div class="filters" role="group" aria-label="Filter by habitat">${habs.map((h) => `<button data-act="gfilter-h" data-v="${h}" aria-pressed="${this.guideFilter.hab === h}">${h === 'all' ? 'All habitats' : HABITAT_LABEL[h]}</button>`).join('')}</div>
+      <div class="filters" role="group" aria-label="Filter by discovery">${sts.map((s) => `<button data-act="gfilter-s" data-v="${s}" aria-pressed="${this.guideFilter.state === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
+      <div class="grid">${list.map((s) => {
+        const g = this.p.guide[s.id];
+        return `<button class="entry ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `Cataloged ×${g.captures}` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small></button>`;
+      }).join('') || '<p class="muted">Nothing matches these filters yet.</p>'}</div>`;
+  }
+
+  openEntry(id: string) {
+    const s = SPECIES_BY_ID[id];
+    const g = this.p.guide[id];
+    const st = g?.state ?? 'unknown';
+    const rl = researchLevel(g?.captures ?? 0);
+    const companion = g && g.captures > 0;
+    this.modal(`<div class="detail"><div class="portrait">${creatureSvg(id, { silhouette: !g })}</div><div><h2>${g ? esc(s.name) : 'Unknown Fieldmark'}</h2>
+      <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span></div></div></div>
+      ${g ? `<p>${esc(s.blurb)}</p>` : `<p class="muted">Not yet observed.</p>`}
+      <h3>Time & place</h3><p>${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
+      ${s.rareClue && g ? `<p class="muted"><i>Field rumor: ${esc(s.rareClue)}</i></p>` : ''}
+      <h3>Encounter behavior</h3><p>${g ? esc(s.behavior) : '—'}</p>
+      <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Sightings: ${g?.seen ?? 0}</p>
+      <div class="bar xp" aria-label="Research progress"><i style="width:${(rl / 3) * 100}%"></i></div>
+      <p class="fine">Research levels at 1, 3 and 5 captures. Duplicate captures earn research credit; each signal rewards once.</p>
+      <h3>Companion ability</h3><p>${st === 'cataloged' ? `<b>${esc(s.companion.name)}</b> — ${esc(s.companion.text)} <span class="muted">(cooldown ${s.companion.cooldown})</span>` : 'Capture it to learn.'}</p>
+      ${companion ? `<button class="btn ${this.p.companions.includes(id) ? '' : 'primary'} wide" data-act="equip" data-id="${id}">${this.p.companions.includes(id) ? 'Unequip companion' : 'Equip as companion'}</button>` : ''}
+      <button class="btn wide" style="margin-top:8px" data-act="close">Close</button>`);
+  }
+
+  doEquip(id: string) {
+    const r = equip(this.p, id);
+    if (!r.ok) { this.toast(r.why!); return; }
+    const before = this.p.chapter.step;
+    onEquip(this.p);
+    void this.persist();
+    sfx.tap();
+    this.toast(this.p.companions.includes(id) ? `${SPECIES_BY_ID[id].name} joins you as a companion.` : 'Companion unequipped.');
+    if (before === 1 && this.p.chapter.step === 2) setTimeout(() => this.toast('New goal: follow the hum. Survey or study signals for clues.'), 1800);
+    if (this.view === 'researcher') this.renderResearcher();
+    if (this.root.querySelector('#modal .panel')) this.openEntry(id);
+    this.renderTop();
+    this.refreshSignals();
+  }
+
+  // ------------------------------------------------------------------ researcher
+  renderResearcher() {
+    const el = this.root.querySelector('#v-researcher')!;
+    if (!this.p) return;
+    const p = this.p;
+    const caps = SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0);
+    const c = p.chapter;
+    const aDone = [c.a1, c.a2 >= 2 && c.step >= 4, c.a3];
+    el.innerHTML = `
+      <div class="card"><div class="row between"><h2>Researcher · Lv ${p.level}</h2><span class="badge ${this.mode === 'live' ? 'live' : ''}">${this.mode}</span></div>
+        <div class="row between" style="font-size:13px"><span>XP ${p.xp}/${xpToNext(p.level)}</span><span>HP ${currentHp(p, this.now())}/${maxHp(p)} · Focus ${6 + Math.floor(p.attrs.perception / 2)}</span></div>
+        <div class="bar xp"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
+        <p><b>${p.skillPoints}</b> skill point${p.skillPoints === 1 ? '' : 's'} available — earned at each level-up.</p></div>
+      <div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
+        <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>
+      <div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
+        const a = ABILITIES[id]; const has = p.unlocked.includes(id); const cu = canUnlock(p, id);
+        return `<div class="row between" style="margin:8px 0"><div><b>${a.name}${a.cost ? ` · ${a.cost} Focus` : ''}</b>${a.unlock ? ` <span class="chip">${ATTR_INFO[a.unlock.attr].name} · Lv ${a.unlock.level}</span>` : ''}<div class="muted" style="font-size:13px">${esc(a.text)}</div></div>
+          ${has ? '<span class="chip" style="color:var(--good)">Known</span>' : `<button class="btn" data-act="unlock" data-id="${id}" ${cu.ok ? '' : `aria-disabled="true" data-why="${esc(cu.why!)}"`}>Learn</button>`}</div>`;
+      }).join('')}</div>
+      <div class="card"><h2>Companions <span class="muted" style="font-size:14px">(${p.companions.length}/2)</span></h2>
+        ${caps.length ? caps.map((s) => `<div class="row between" style="margin:8px 0"><div class="row">${creatureSvg(s.id, { size: 44 })}<div><b>${esc(s.name)}</b><div class="muted" style="font-size:13px">${esc(s.companion.name)}: ${esc(s.companion.text)}</div></div></div>
+          <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Fieldmark to gain a companion.</p>'}</div>
+      <div class="card"><h2>Research assignments</h2>${ASSIGNMENTS.map((a, i) => `<div style="margin:8px 0"><b>${aDone[i] ? '✅' : '⬜️'} ${a.name}</b> <span class="chip">${a.teaches}</span><div class="muted" style="font-size:13px">${a.text}${i === 1 ? ` (${Math.min(2, c.a2)}/2)` : ''}</div></div>`).join('')}
+        <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>
+      <div class="card"><h2>Settings</h2>
+        <div class="row between" style="margin:6px 0"><span>Sound</span><button class="btn" data-act="mute" aria-pressed="${this.save.settings.muted}">${this.save.settings.muted ? 'Muted' : 'On'}</button></div>
+        <div style="margin:6px 0"><span>Reduced motion</span><div class="filters" role="group" aria-label="Reduced motion">${(['system', 'on', 'off'] as const).map((v) => `<button data-act="motion" data-v="${v}" aria-pressed="${this.save.settings.reducedMotion === v}">${v === 'system' ? 'Follow system' : v === 'on' ? 'Reduce' : 'Full motion'}</button>`).join('')}</div></div>
+        <div class="row" style="flex-wrap:wrap;margin:6px 0"><button class="btn" data-act="${this.mode === 'live' ? 'to-demo' : 'to-live'}">Switch to ${this.mode === 'live' ? 'Demo' : 'My Location'}</button></div>
+        <h3>Save backup</h3>
+        <p class="fine">Progress is stored in this browser (${storageKind === 'indexeddb' ? 'IndexedDB' : storageKind}). iOS may clear website data for sites you haven't opened in a while, and private browsing doesn't keep it — export a backup now and then. Saves contain no coordinates.</p>
+        <div class="row"><button class="btn" data-act="export">Export save</button><button class="btn" data-act="import">Import save</button><input type="file" id="importFile" accept="application/json,.json" hidden /></div>
+        <h3>Privacy</h3><p class="fine">Your location stays in memory while the game is open and visible; it is never written to saves, links, logs or analytics (there are none). ${esc(this.mode === 'demo' ? demoSource.privacyNote : openFreeMap.privacyNote)}</p>
+        <p class="fine">Map: ${this.source.attributionHtml}</p>
+        <button class="btn ghost" data-act="reset-mode">Reset ${this.mode} progress…</button></div>`;
+  }
+
+  doExport() {
+    const blob = new Blob([exportSave(this.save)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `fieldmarks-save-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    this.toast('Save exported.');
+  }
+
+  async doImport(text: string) {
+    const r = importSave(text);
+    if (!r.ok) { this.toast('Import failed: ' + r.error); return; }
+    this.save = r.save;
+    setMuted(this.save.settings.muted);
+    await this.persist();
+    this.toast('Save imported.');
+    await this.enterMode(this.mode ?? this.save.lastMode ?? 'demo');
+    this.setView('researcher');
+  }
+
+  confirmReset() {
+    this.modal(`<h2>Reset ${this.mode} progress?</h2><p>This erases the ${this.mode} profile on this device. Export a backup first if you might want it.</p><div class="row"><button class="btn primary" data-act="reset-yes">Reset</button><button class="btn" data-act="close">Cancel</button></div>`);
+  }
+  doReset() {
+    if (!this.mode) return;
+    delete this.save.profiles[this.mode];
+    this.closeModal();
+    void this.enterMode(this.mode);
+  }
+
+  // ------------------------------------------------------------------ ui helpers
+  modal(html: string) {
+    const m = this.root.querySelector('#modal')!;
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="panel">${html}</div></div>`;
+    (m.querySelector('button') as HTMLButtonElement | null)?.focus();
+  }
+  closeModal() { this.root.querySelector('#modal')!.innerHTML = ''; }
+  private toastTimer = 0;
+  toast(msg: string) {
+    if (!msg) return;
+    const t = this.root.querySelector('#toast')!;
+    t.innerHTML = `<div class="toast">${esc(msg)}</div>`;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => { t.innerHTML = ''; }, 4200);
+  }
+}
+
+function shortText(id: AbilityId, b: BattleState): string {
+  const p = b.player;
+  switch (id) {
+    case 'probe': return `−${12 + 4 * p.power + p.level - 1} Flux, +1 Focus`;
+    case 'brace': return `Block ${Math.round(Math.min(0.9, 0.5 + 0.08 * p.resolve) * 100)}%, +2 Focus`;
+    case 'attune': return '+1 Steady (+10%)';
+    case 'bind': return `Capture · ${Math.round(captureOdds(b).p * 100)}%`;
+    case 'focused-strike': return `−${20 + 6 * p.power + p.level - 1} Flux`;
+    case 'read-timing': return 'See ahead, +15% next Bind';
+    case 'hold-fast': return 'Block 100%, +1 Focus';
+  }
+}
+
+function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }
+
+async function geoPermission(): Promise<PermissionState | 'unknown'> {
+  try { return (await navigator.permissions.query({ name: 'geolocation' as PermissionName })).state; } catch { return 'unknown'; }
+}
