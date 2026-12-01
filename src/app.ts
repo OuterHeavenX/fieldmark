@@ -15,7 +15,7 @@ import {
   xpToNext, type Mode, type Profile, MAX_ATTR,
 } from './game/profile';
 import { CellTracker } from './geo/cellTracker';
-import { apMax, craft, currentAp, dailyRestock, encounterCost, GILDED_COST, JAR_COST, msToNextAp, spendAp, DAILY_JARS } from './game/economy';
+import { apMax, buy, craft, currentAp, dailyRestock, encounterCost, GILDED_COST, JAR_COST, msToNextAp, sellResidue, spendAp, DAILY_JARS, DAILY_COINS, RESIDUE_SELL, SHOP, localDay, type ShopItem } from './game/economy';
 import { LocationController, POOR_ACCURACY_M, UNUSABLE_ACCURACY_M } from './geo/location';
 import { demoLatLon, demoSource } from './map/demo';
 import { classifyCell } from './map/habitat';
@@ -109,7 +109,7 @@ export class App {
     this.root.innerHTML = `
       <header class="topbar">
         <span class="badge" id="modeBadge">—</span>
-        <button class="kit" id="kitPill" data-act="tab" data-v="researcher" aria-label="Action Points and Field Jars"></button>
+        <button class="kit" id="kitPill" data-act="shop" aria-label="Field kit and shop"></button>
         <button class="goal" id="goalPill" data-act="goal"><small>Chapter 1 · The Quiet Signal</small><span id="goalText">…</span></button>
         <button class="iconbtn" data-act="mute" id="muteBtn" aria-label="Mute sound">🔊</button>
       </header>
@@ -191,7 +191,7 @@ export class App {
 
   restock() {
     const n = dailyRestock(this.p, this.now(), this.tz);
-    if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars.`), 600); this.renderTop(); }
+    if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars and +${DAILY_COINS} coins.`), 600); this.renderTop(); }
   }
 
   setDemoPos() {
@@ -329,6 +329,19 @@ export class App {
       case 'equip': this.doEquip(t.dataset.id!); break;
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
+      case 'shop': this.openShop(); break;
+      case 'buy': {
+        const r = buy(this.p, t.dataset.id as ShopItem['id'], this.now(), this.tz);
+        if (r.ok) { sfx.capture(); void this.persist(); const it = SHOP.find((s) => s.id === t.dataset.id)!; this.toast(`Bought: ${it.name}.`); this.openShop(); this.renderKit(); if (this.view === 'battle') this.renderBattle(); if (this.view === 'researcher') this.renderResearcher(); if (this.view === 'explore') this.renderSheet(); }
+        else this.toast(r.why!);
+        break;
+      }
+      case 'sell': {
+        const n = t.dataset.id === 'all' ? this.p.residue : 1;
+        const r = sellResidue(this.p, n);
+        if (r.ok) { sfx.tap(); void this.persist(); this.toast(`Sold ${n} Residue for ${n * RESIDUE_SELL} coins.`); this.openShop(); this.renderKit(); } else this.toast(r.why!);
+        break;
+      }
       case 'unlock': if (unlock(this.p, t.dataset.id as AbilityId)) { sfx.levelUp(); void this.persist(); this.renderResearcher(); } break;
       case 'export': this.doExport(); break;
       case 'import': (this.root.querySelector('#importFile') as HTMLInputElement)?.click(); break;
@@ -385,8 +398,8 @@ export class App {
     if (!el || !this.p) return;
     const ap = currentAp(this.p, this.now());
     const jars = this.p.battle ? (this.p.battle.jars ?? this.p.jars) : this.p.jars;
-    el.innerHTML = `<span>⚡ <b>${ap}</b><small>/${apMax(this.p)}</small></span><span>🫙 <b>${jars}</b></span>`;
-    el.setAttribute('aria-label', `${ap} of ${apMax(this.p)} Action Points, ${jars} Field Jars`);
+    el.innerHTML = `<span>⚡ <b>${ap}</b><small>/${apMax(this.p)}</small></span><span>🫙 <b>${jars}</b></span><span class="coins">🪙 <b>${this.p.coins}</b></span>`;
+    el.setAttribute('aria-label', `${ap} of ${apMax(this.p)} Action Points, ${jars} Field Jars, ${this.p.coins} coins. Open the shop.`);
   }
 
   renderBanner() {
@@ -464,8 +477,8 @@ export class App {
         : `<li class="muted">${this.pos ? 'No signals right now.' : 'Signals appear once you have a position.'}</li>`) + `</ul>`;
       html += `<div class="row" style="margin-top:8px"><button class="btn wide" data-act="survey" ${!this.pos || cd > 0 ? `aria-disabled="true" data-why="${!this.pos ? 'Needs a position' : 'Survey recharging'}"` : ''}>Survey here${cd > 0 ? ` · ${Math.ceil(cd / 1000)}s` : ''}<small>Stand still and listen for a new lead</small></button></div>`;
       const apNow = currentAp(this.p, now);
-      html += `<div class="kitline" aria-label="Field kit"><span>⚡ AP <b>${apNow}</b>/${apMax(this.p)}${apNow < apMax(this.p) ? ` <small>+1 in ${fmtClock(msToNextAp(this.p, now))}</small>` : ''}</span><span>🫙 <b>${this.p.jars}</b> jars</span>${this.p.gilded ? `<span>✨ <b>${this.p.gilded}</b> gilded</span>` : ''}<span>◌ <b>${this.p.residue}</b> residue</span></div>`;
-      if (this.p.jars === 0 && !this.p.gilded) html += `<p class="note warn" style="margin:6px 0">Out of Field Jars. <b>Disperse</b> Lingerlings for Residue and craft jars in Researcher (${JAR_COST} Residue each), or wait for tomorrow's restock (+${DAILY_JARS}).</p>`;
+      html += `<div class="kitline" aria-label="Field kit"><span>⚡ AP <b>${apNow}</b>/${apMax(this.p)}${apNow < apMax(this.p) ? ` <small>+1 in ${fmtClock(msToNextAp(this.p, now))}</small>` : ''}</span><span>🫙 <b>${this.p.jars}</b> jars</span>${this.p.gilded ? `<span>✨ <b>${this.p.gilded}</b> gilded</span>` : ''}<span>◌ <b>${this.p.residue}</b> residue</span><span>🪙 <b>${this.p.coins}</b></span><button class="linkbtn" data-act="shop">🛒 Shop</button></div>`;
+      if (this.p.jars === 0 && !this.p.gilded) html += `<p class="note warn" style="margin:6px 0">Out of Field Jars. <b>Disperse</b> Lingerlings for Residue and craft jars in Researcher (${JAR_COST} Residue each), buy them in the <button class="linkbtn" data-act="shop">🛒 Shop</button>, or wait for tomorrow's restock (+${DAILY_JARS}).</p>`;
       html += `<p class="fine">HP ${hp}/${maxHp(this.p)}${recovering ? ' · recovering' : ''} · Lv ${this.p.level}${this.p.skillPoints ? ` · <b>${this.p.skillPoints} skill point${this.p.skillPoints > 1 ? 's' : ''}</b> to spend in Researcher` : ''}</p>`;
     }
     el.innerHTML = html;
@@ -589,7 +602,7 @@ export class App {
     if (b.outcome === 'captured') {
       const canEquip = !this.p.companions.includes(sp.id) && this.p.companions.length < 2;
       this.modal(`<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120 })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
-        <p><b>+${r.xp} XP</b>${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
+        <p><b>+${r.xp} XP</b>${r.coins ? ` · <b>+${r.coins} 🪙</b>` : ''}${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
         <div class="bar xp" aria-label="XP"><i style="width:${(100 * this.p.xp) / xpToNext(this.p.level)}%"></i></div>
         <p class="muted">Companion ability — <b>${esc(sp.companion.name)}</b>: ${esc(sp.companion.text)}</p>
         ${r.alreadyClaimed ? '<p class="muted">This signal was already recorded — no duplicate reward.</p>' : ''}
@@ -601,7 +614,7 @@ export class App {
     } else {
       const title = { defeated: 'Overwhelmed', dispersed: 'Dispersed', escaped: 'It slipped away', fled: 'You stepped back' }[b.outcome as string] ?? 'Encounter over';
       const body = b.outcome === 'defeated' ? `The ${esc(sp.name)} scattered your focus. It hasn't gone anywhere.`
-        : b.outcome === 'dispersed' ? `You let the ${esc(sp.name)} go. It left Residue behind${r.xp ? ` (+${r.xp} XP)` : ''}.`
+        : b.outcome === 'dispersed' ? `You let the ${esc(sp.name)} go. It left Residue behind${r.xp ? ` (+${r.xp} XP, +${r.coins} coins)` : ''}.`
         : b.outcome === 'escaped' ? `The ${esc(sp.name)} faded before you could bind it. That signal is gone.`
         : 'The signal lingers. You can return any time (the AP you spent is used).';
       this.modal(`<div class="result-hero h-bg-${sp.habitat}" style="height:110px">${creatureSvg(sp.id, { variant: !!b.variant, size: 90, silhouette: b.outcome === 'escaped' && !this.p.guide[sp.id] })}</div><h2>${title}</h2>
@@ -673,6 +686,7 @@ export class App {
         const a = ABILITIES[id]; const c = canUse(b, id);
         return `<button class="btn ${id === 'bind' ? 'primary' : id === 'bind-gilded' ? 'gold' : id === 'disperse' ? 'ghosted' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
       }).join('')}</div>
+      ${(b.jars ?? 0) < 1 && (b.gilded ?? 0) < 1 ? `<p class="note warn" style="margin:0 0 8px">Out of jars. <button class="linkbtn" data-act="shop">🛒 Buy jars with coins</button> or Disperse it for Residue.</p>` : ''}
       ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
         const c = SPECIES_BY_ID[cid]; const r = companionReady(b, cid);
         return `<button class="btn" data-act="comp" data-id="${cid}" data-turn="${b.turn}" ${r.ok ? '' : `aria-disabled="true" data-why="${esc(r.why!)}"`}>${creatureSvg(cid, { size: 36 })}<span><b>${esc(c.companion.name)}</b><small>${r.ok ? esc(c.companion.text) : esc(r.why!)}</small></span></button>`;
@@ -768,9 +782,11 @@ export class App {
         <div class="row between" style="margin:6px 0"><span>🫙 Field Jars</span><b>${p.jars}</b></div>
         <div class="row between" style="margin:6px 0"><span>✨ Gilded Jars <small class="muted">(+15% Bind)</small></span><b>${p.gilded}</b></div>
         <div class="row between" style="margin:6px 0"><span>◌ Residue</span><b>${p.residue}</b></div>
+        <div class="row between" style="margin:6px 0"><span>🪙 Coins</span><b>${p.coins}</b></div>
         <p class="fine">Every Bind uses a jar, hit or miss. Disperse Lingerlings for Residue, then craft. +${DAILY_JARS} jars restock each day; +1 per level-up; assignments give more.</p>
         <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="craft" data-id="jar" ${p.residue >= JAR_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${JAR_COST} Residue`}"`}>Craft Field Jar<small>${JAR_COST} Residue</small></button>
-          <button class="btn gold" data-act="craft" data-id="gilded" ${p.residue >= GILDED_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${GILDED_COST} Residue`}"`}>Craft Gilded Jar<small>${GILDED_COST} Residue</small></button></div></div>
+          <button class="btn gold" data-act="craft" data-id="gilded" ${p.residue >= GILDED_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${GILDED_COST} Residue`}"`}>Craft Gilded Jar<small>${GILDED_COST} Residue</small></button>
+          <button class="btn primary" data-act="shop">🛒 Shop<small>Spend coins</small></button></div></div>
       <div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
         <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>
       <div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
@@ -824,6 +840,31 @@ export class App {
     delete this.save.profiles[this.mode];
     this.closeModal();
     void this.enterMode(this.mode);
+  }
+
+  // ------------------------------------------------------------------ shop
+  openShop() {
+    if (!this.p) return;
+    const p = this.p;
+    const now = this.now();
+    const inBattle = !!p.battle;
+    const jars = inBattle ? (p.battle!.jars ?? 0) : p.jars;
+    const gilded = inBattle ? (p.battle!.gilded ?? 0) : p.gilded;
+    const thermosUsed = p.lastThermosDay === localDay(now, this.tz);
+    const owned: Record<string, string> = { jar: `You have ${jars}`, jar5: `You have ${jars}`, gilded: `You have ${gilded}`, thermos: thermosUsed ? 'Used today' : `AP ${currentAp(p, now)}/${apMax(p)}` };
+    this.modal(`<div class="shop-head"><div><h2>Field Supply Shop</h2><p class="muted" style="margin:2px 0 0">Coins are earned by playing — no real money.</p></div><div class="purse" aria-label="${p.coins} coins">🪙 <b>${p.coins}</b></div></div>
+      ${inBattle ? '<p class="note" style="margin:8px 0">Jars you buy now go straight into your current encounter.</p>' : ''}
+      <ul class="shop">${SHOP.map((it) => {
+        const afford = p.coins >= it.price;
+        const blocked = it.id === 'thermos' && (thermosUsed || currentAp(p, now) >= apMax(p));
+        const why = !afford ? `Needs ${it.price} coins` : thermosUsed ? 'One Thermos per day' : 'AP is already full';
+        return `<li><span class="ico" aria-hidden="true">${it.icon}</span><span class="t"><b>${it.name}</b><small>${it.text}</small><small class="muted">${owned[it.id]}</small></span>
+          <button class="btn ${afford && !blocked ? 'primary' : ''}" data-act="buy" data-id="${it.id}" ${afford && !blocked ? '' : `aria-disabled="true" data-why="${why}"`}>🪙 ${it.price}</button></li>`;
+      }).join('')}</ul>
+      <div class="card" style="margin-top:10px"><div class="row between"><div><b>Sell Residue</b><div class="muted" style="font-size:13px">${RESIDUE_SELL} coins each · you have ${p.residue} (crafting is better value: ${JAR_COST} Residue = 1 jar)</div></div></div>
+        <div class="row" style="margin-top:6px"><button class="btn" data-act="sell" data-id="one" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div></div>
+      <p class="fine">Earn coins: captures (10 × rarity, Mythic 120), Disperse (6 × rarity), level-ups (+25), assignments (+50), chapter (+200) and daily supplies (+${DAILY_COINS}).</p>
+      <button class="btn wide" data-act="close">Close</button>`);
   }
 
   // ------------------------------------------------------------------ ui helpers

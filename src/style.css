@@ -243,3 +243,16 @@ main { flex: 1 1 auto; position: relative; overflow: hidden; }
 .goal small { display: none; }
 @media (min-width: 600px) { .goal small { display: block; } }
 .topbar { gap: 6px; }
+
+/* ---------- Shop & coins ---------- */
+.kit .coins b { color: #ffd25a; }
+.shop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.purse { background: linear-gradient(#fff1a8, #ffd25a); border: 2px solid var(--ink); border-radius: 99px; padding: 6px 12px; font-size: 16px; white-space: nowrap; box-shadow: 0 2px 0 var(--ink); }
+.shop { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.shop li { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--ink); border-radius: 14px; padding: 8px 10px; }
+.shop .ico { font-size: 28px; width: 40px; text-align: center; }
+.shop .t { flex: 1; min-width: 0; } .shop .t b { display: block; } .shop .t small { display: block; font-size: 12px; }
+.shop .btn { min-width: 84px; }
+.linkbtn { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 4px; min-height: 40px; min-width: 40px; font: inherit; font-weight: 700; color: var(--accent2); text-decoration: underline; cursor: pointer; }
+@media (max-width: 400px) { .kit small { display: none; } .kit { gap: 6px; padding: 0 8px; } }
+@media (max-width: 340px) { .kit .coins { display: none; } }

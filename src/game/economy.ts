@@ -79,6 +79,7 @@ export function dailyRestock(p: Profile, now: number, tzOffsetMin: number): numb
   if (p.lastRestockDay < 0) { p.lastRestockDay = d; return 0; } // day one: the starter kit is the supply
   p.lastRestockDay = d;
   p.jars += DAILY_JARS;
+  p.coins += DAILY_COINS;
   return DAILY_JARS;
 }
 
@@ -93,5 +94,66 @@ export function craft(p: Profile, kind: 'jar' | 'gilded'): { ok: boolean; why?: 
   if (p.residue < cost) return { ok: false, why: `Needs ${cost} Residue` };
   p.residue -= cost;
   if (kind === 'jar') p.jars++; else p.gilded++;
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- Coins & the Field Supply Shop
+/**
+ * Coins are an in-game currency only (no real money). Earned by playing:
+ *   capture  = 10 × rarity tier (Mythic 120, chapter boss 100), +50% if Gleaming, half for duplicates
+ *   disperse = 6 × rarity tier          level-up = +25 each      assignment = +50     chapter = +200
+ *   daily supplies = +20 (with the jar restock, from day two)    sell Residue = 5 each
+ */
+export const START_COINS = 50;
+export const DAILY_COINS = 20;
+export const RESIDUE_SELL = 5;
+export const THERMOS_AP = 3;
+
+export interface ShopItem { id: 'jar' | 'jar5' | 'gilded' | 'thermos'; name: string; icon: string; price: number; text: string }
+export const SHOP: ShopItem[] = [
+  { id: 'jar', name: 'Field Jar', icon: '🫙', price: 30, text: 'One capture attempt.' },
+  { id: 'jar5', name: 'Jar Crate (×5)', icon: '📦', price: 135, text: 'Five Field Jars — save 15 coins.' },
+  { id: 'gilded', name: 'Gilded Jar', icon: '✨', price: 120, text: '+15% to a Bind. For Rares and Mythics.' },
+  { id: 'thermos', name: 'Thermos of Tea', icon: '☕', price: 60, text: `+${THERMOS_AP} AP. One per day.` },
+];
+
+export function coinsForCapture(speciesId: string, duplicate: boolean, gleaming: boolean): number {
+  const t = SPECIES_BY_ID[speciesId]?.tier ?? 1;
+  let c = t === 5 ? 120 : t === 4 ? 100 : 10 * t;
+  if (duplicate) c = Math.round(c / 2);
+  if (gleaming) c = Math.round(c * 1.5);
+  return c;
+}
+export function coinsForDisperse(speciesId: string): number {
+  return 6 * (SPECIES_BY_ID[speciesId]?.tier ?? 1);
+}
+
+/**
+ * Buy an item. Jars bought mid-encounter go straight into the encounter's jar count
+ * (they are carried in battle state and written back on resolve).
+ */
+export function buy(p: Profile, id: ShopItem['id'], now: number, tzOffsetMin: number): { ok: boolean; why?: string } {
+  const item = SHOP.find((s) => s.id === id);
+  if (!item) return { ok: false, why: 'Unknown item' };
+  if (p.coins < item.price) return { ok: false, why: `Needs ${item.price} coins` };
+  if (id === 'thermos') {
+    const d = localDay(now, tzOffsetMin);
+    if (p.lastThermosDay === d) return { ok: false, why: 'One Thermos per day' };
+    if (currentAp(p, now) >= apMax(p)) return { ok: false, why: 'AP is already full' };
+    p.lastThermosDay = d;
+    grantAp(p, THERMOS_AP, now);
+  } else {
+    const holder = p.battle ?? p;
+    if (id === 'gilded') holder.gilded = (holder.gilded ?? 0) + 1;
+    else holder.jars = (holder.jars ?? 0) + (id === 'jar5' ? 5 : 1);
+  }
+  p.coins -= item.price;
+  return { ok: true };
+}
+
+export function sellResidue(p: Profile, n: number): { ok: boolean; why?: string } {
+  if (n < 1 || p.residue < n) return { ok: false, why: 'Not enough Residue' };
+  p.residue -= n;
+  p.coins += n * RESIDUE_SELL;
   return { ok: true };
 }

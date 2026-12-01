@@ -174,6 +174,18 @@ try {
     check('Demo mode makes no third-party requests', external.length === 0, external.slice(0, 3).join(', '));
     check('no coordinates in URLs', reqs.every((u) => !/40\.75|12\.34|-38\.76/.test(u)));
 
+    // shop: buy a jar with coins
+    await page.click('#kitPill');
+    await page.waitForSelector('#modal .shop');
+    await page.screenshot({ path: OUT + '09b-shop.png' });
+    const w0 = await page.evaluate(() => ({ c: window.__fm.p.coins, j: window.__fm.p.jars }));
+    await page.click('#modal [data-act="buy"][data-id="jar"]');
+    await page.waitForTimeout(250);
+    const w1 = await page.evaluate(() => ({ c: window.__fm.p.coins, j: window.__fm.p.jars }));
+    check('shop: buying a Field Jar spends coins and adds a jar', w1.j === w0.j + 1 && w1.c === w0.c - 30, `${JSON.stringify(w0)} → ${JSON.stringify(w1)}`);
+    const saved = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('fieldmarks'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result.profiles.demo.coins); }; }));
+    check('shop purchase is saved', saved === w1.c);
+    await page.click('#modal [data-act="close"]');
     // export / import
     await page.click('#tab-researcher');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export"]')]);

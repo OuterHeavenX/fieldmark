@@ -54,6 +54,9 @@ export interface Profile {
   gilded: number;
   residue: number;
   lastRestockDay: number;
+  /** In-game currency (no real money) and shop limits */
+  coins: number;
+  lastThermosDay: number;
 }
 
 export const BASE_ABILITIES: AbilityId[] = ['probe', 'brace', 'attune', 'bind'];
@@ -73,7 +76,7 @@ export function newProfile(mode: Mode, now: number): Profile {
     hp: 0, hpAt: now, recoverUntil: 0, guide: {}, companions: [], claims: {},
     chapter: { step: 0, clues: 0, a1: false, a2: 0, a3: false, echoes: 0, completedAt: null },
     surveys: [], lastSurveyAt: 0, battle: null, nonce: 1, demoPos: { x: 0, y: 0 }, totals: { captures: 0, battles: 0 },
-    ap: 10, apAt: now, jars: 5, gilded: 0, residue: 0, lastRestockDay: -1,
+    ap: 10, apAt: now, jars: 5, gilded: 0, residue: 0, lastRestockDay: -1, coins: 50, lastThermosDay: -1,
   };
   p.hp = maxHp(p);
   return p;
@@ -112,6 +115,7 @@ export function addXp(p: Profile, amount: number): { levels: number } {
     p.level++;
     p.skillPoints++;
     p.jars++;
+    p.coins += 25;
     levels++;
   }
   return { levels };

@@ -114,6 +114,20 @@ All art is original inline SVG, with gradient shading, soft shadows and catchlig
 - **Gilded Jars** (8 Residue, or from chapter rewards) add +15% to a Bind. Save them for Rares and Mythics.
 - Jars carried into an encounter are saved with the battle and written back once, so a reload never duplicates or loses them.
 
+**Coins and the Field Supply Shop.** Coins are an in-game currency earned by playing. There is no real money and no purchases outside the game. Tap the ⚡/🫙/🪙 pill in the top bar, or **Researcher → Field Kit → Shop**.
+
+| Item | Price |
+|---|---|
+| Field Jar | 30 🪙 |
+| Jar Crate (×5) | 135 🪙 |
+| Gilded Jar (+15% Bind) | 120 🪙 |
+| Thermos of Tea (+3 AP, once per day) | 60 🪙 |
+
+- **Earning:** captures pay 10 × rarity (Mythic 120; half for duplicates, +50% if Gleaming). Disperse pays 6 × rarity. Level-ups give +25, assignments +50, the chapter +200, and daily supplies +20 from day two.
+- You start with 50 coins.
+- Residue can be sold for 5 coins each, but crafting is better value.
+- Jars bought mid-encounter go straight into the encounter.
+
 **Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
 
 **Battle stages.** Each habitat has its own backdrop (skyline, pond, park, platform), lit by your local time of day: dawn, day, dusk or night with stars and lit windows.

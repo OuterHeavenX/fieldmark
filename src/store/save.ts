@@ -40,7 +40,7 @@ function validProfile(p: any, mode: Mode): string | null {
   if (!p.claims || typeof p.claims !== 'object' || !Object.values(p.claims).every((w) => isNum(w, 0))) return 'bad claims';
   if (!p.chapter || !isNum(p.chapter.step, 0, 7) || !isNum(p.chapter.clues, 0, 3)) return 'bad chapter';
   if (!Array.isArray(p.surveys)) return 'bad surveys';
-  for (const k of ['ap', 'jars', 'gilded', 'residue'] as const) if (p[k] !== undefined && !isNum(p[k], 0, 9999)) return 'bad ' + k;
+  for (const k of ['ap', 'jars', 'gilded', 'residue', 'coins'] as const) if (p[k] !== undefined && !isNum(p[k], 0, 999999)) return 'bad ' + k;
   if (p.battle !== null && !isValidBattle(p.battle)) return 'bad battle state';
   // Privacy guard: refuse anything that looks like raw coordinates.
   const text = JSON.stringify(p);
@@ -78,6 +78,8 @@ function migrate(s: SaveFile): SaveFile {
     p.gilded ??= 0;
     p.residue ??= 0;
     p.lastRestockDay ??= -1;
+    if (typeof p.coins !== 'number') p.coins = 50;
+    p.lastThermosDay ??= -1;
     if (p.battle && typeof p.battle.jars !== 'number') { p.battle.jars = p.jars; p.battle.gilded = p.gilded; }
     p.demoPos ??= { x: 0, y: 0 };
   }

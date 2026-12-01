@@ -5,7 +5,7 @@
 import type { BattleState } from './battle';
 import { type Profile, addXp, captureXp, claimKey, maxHp, observe } from './profile';
 import { SPECIES_BY_ID } from '../data/species';
-import { apMax, residueFor } from './economy';
+import { apMax, coinsForCapture, coinsForDisperse, residueFor } from './economy';
 
 export interface ChapterLead { id: string; speciesId: string; difficulty: 1 | 2 | 3; guided: boolean; clue: string }
 
@@ -68,6 +68,7 @@ export interface BattleResult {
   alreadyClaimed: boolean;
   gleaming?: boolean;
   residue?: number;
+  coins: number;
   messages: string[];
 }
 
@@ -84,10 +85,10 @@ function advance(p: Profile, r: BattleResult) {
     moved = false;
     if (c.step === 2 && c.clues >= 3) { c.step = 3; moved = true; r.messages.push('Trail complete: a Railknell is tuning beside you.'); }
     if (c.step === 3 && c.a2 >= 2 && (p.guide['railknell']?.captures ?? 0) > 0) {
-      c.step = 4; moved = true; award(p, 40, r); p.jars += 1; r.messages.push('Assignment complete: Read the Charge (+40 XP, +1 Field Jar). A new signal shimmers nearby.');
+      c.step = 4; moved = true; award(p, 40, r); p.jars += 1; p.coins += 50; r.coins += 50; r.messages.push('Assignment complete: Read the Charge (+40 XP, +1 Field Jar, +50 coins). A new signal shimmers nearby.');
     }
-    if (c.step === 4 && c.a3) { c.step = 5; moved = true; award(p, 40, r); p.jars += 1; r.messages.push(`Assignment complete: Focus Discipline (+40 XP, +1 Field Jar). Next: catalog ${SURVEY_TARGET} different Lingerlings.`); }
-    if (c.step === 5 && catalogCount(p) >= SURVEY_TARGET) { c.step = 6; moved = true; award(p, 40, r); p.gilded += 1; r.messages.push('Field Survey complete (+40 XP, +1 Gilded Jar). The last departure is announced…'); }
+    if (c.step === 4 && c.a3) { c.step = 5; moved = true; award(p, 40, r); p.jars += 1; p.coins += 50; r.coins += 50; r.messages.push(`Assignment complete: Focus Discipline (+40 XP, +1 Field Jar, +50 coins). Next: catalog ${SURVEY_TARGET} different Lingerlings.`); }
+    if (c.step === 5 && catalogCount(p) >= SURVEY_TARGET) { c.step = 6; moved = true; award(p, 40, r); p.gilded += 1; p.coins += 50; r.coins += 50; r.messages.push('Field Survey complete (+40 XP, +1 Gilded Jar, +50 coins). The last departure is announced…'); }
   }
 }
 
@@ -96,7 +97,7 @@ function advance(p: Profile, r: BattleResult) {
  * profile + claims in the same write, so a reload can never double-award.
  */
 export function resolveBattle(p: Profile, b: BattleState, now: number, window: number): BattleResult {
-  const r: BattleResult = { outcome: b.outcome, xp: 0, levels: 0, newCatalog: false, duplicate: false, alreadyClaimed: false, messages: [] };
+  const r: BattleResult = { outcome: b.outcome, xp: 0, levels: 0, newCatalog: false, duplicate: false, alreadyClaimed: false, coins: 0, messages: [] };
   p.battle = null;
   p.nonce = Math.max(p.nonce, b.nonce);
   p.totals.battles++;
@@ -106,7 +107,8 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   const done = (res: BattleResult) => {
     if (res.levels > 0) {
       p.ap = Math.max(p.ap, apMax(p)); p.apAt = now;
-      res.messages.push(`Level up! AP refilled and +${res.levels} Field Jar${res.levels > 1 ? 's' : ''}.`);
+      res.coins += 25 * res.levels;
+      res.messages.push(`Level up! AP refilled, +${res.levels} Field Jar${res.levels > 1 ? 's' : ''} and +${25 * res.levels} coins.`);
     }
     return res;
   };
@@ -127,6 +129,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
     p.residue += res;
     r.residue = res;
     award(p, Math.round(captureXp(b.speciesId, b.difficulty, true) / 2), r);
+    { const c = coinsForDisperse(b.speciesId); p.coins += c; r.coins += c; }
     r.messages.push(`+${res} Residue (${p.residue} total). 3 Residue crafts a Field Jar in Researcher.`);
     const c = p.chapter;
     if (c.step === 2) { c.clues = Math.min(3, c.clues + 1); r.messages.push(`Clue: ${TRAIL_CLUES[c.clues - 1]}`); }
@@ -156,18 +159,19 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   g.captures++;
   p.totals.captures++;
   award(p, captureXp(b.speciesId, b.difficulty, r.duplicate), r);
+  { const c = coinsForCapture(b.speciesId, r.duplicate, !!b.variant); p.coins += c; r.coins += c; }
   if (r.duplicate) r.messages.push(`Research credit: ${SPECIES_BY_ID[b.speciesId].name} ×${g.captures}.`);
   if (b.variant) { g.variants = (g.variants ?? 0) + 1; r.gleaming = true; award(p, 10, r); r.messages.push('A Gleaming specimen! Noted in your Field Guide (+10 XP).'); }
 
   const c = p.chapter;
-  if (b.lead === 'ch:moth' && c.step === 0) { c.a1 = true; c.step = 1; award(p, 40, r); p.jars += 1; r.messages.push('Assignment complete: First Impressions (+40 XP, +1 Field Jar).'); }
+  if (b.lead === 'ch:moth' && c.step === 0) { c.a1 = true; c.step = 1; award(p, 40, r); p.jars += 1; p.coins += 50; r.coins += 50; r.messages.push('Assignment complete: First Impressions (+40 XP, +1 Field Jar, +50 coins).'); }
   if (b.lead?.startsWith('ch:echo') || b.lead?.startsWith('ch:pool')) c.echoes++;
   if (c.step === 2 && !b.lead) { c.clues = Math.min(3, c.clues + 1); r.messages.push(`Clue: ${TRAIL_CLUES[c.clues - 1]}`); }
   if (c.step === 4 && b.stats.attunes >= 2 && b.stats.companionUses >= 2) c.a3 = true;
   if (c.step === 4 && !c.a3 && b.lead) r.messages.push(`Focus Discipline not met (Attune ${b.stats.attunes}/2, companions ${b.stats.companionUses}/2). Another shimmer lingers.`);
   if (b.lead === 'ch:terminus' && c.step === 6) {
-    c.step = 7; c.completedAt = now; award(p, 100, r); p.jars += 3; p.gilded += 2;
-    r.messages.push('Chapter complete: The Quiet Signal (+100 XP, +3 Field Jars, +2 Gilded Jars).');
+    c.step = 7; c.completedAt = now; award(p, 100, r); p.jars += 3; p.gilded += 2; p.coins += 200; r.coins += 200;
+    r.messages.push('Chapter complete: The Quiet Signal (+100 XP, +3 Field Jars, +2 Gilded Jars, +200 coins).');
   }
   advance(p, r);
   return done(r);
