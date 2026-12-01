@@ -1,5 +1,6 @@
 import './style.css';
-import { creatureSvg } from './art/creatures';
+import { creatureDataUrl, creatureSvg } from './art/creatures';
+import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
 import { HABITAT_LABEL, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
@@ -21,7 +22,7 @@ import { openFreeMap } from './map/openfreemap';
 import { proceduralSource } from './map/procedural';
 import { MapRenderer } from './map/renderer';
 import { latToY, lonToX, type MapFeature, type MapSource } from './map/types';
-import { cellBounds, cellKey, neighborhood, PLAY_RADIUS_M, timeWindow, type Cell } from './shared/core';
+import { cellBounds, cellKey, neighborhood, phaseOfHour, PLAY_RADIUS_M, timeWindow, type Cell } from './shared/core';
 import { ensureProfile, exportSave, importSave, loadSave, storageKind, writeSave, type SaveFile } from './store/save';
 
 type View = 'explore' | 'battle' | 'guide' | 'researcher';
@@ -154,9 +155,9 @@ export class App {
     const el = this.root.querySelector('#start')!;
     const has = (m: Mode) => !!this.save.profiles[m];
     el.innerHTML = `<div class="start" role="dialog" aria-label="Start"><div class="inner">
-      <div class="hero">${creatureSvg('porchlight-moth')}${creatureSvg('rainprint')}${creatureSvg('railknell')}</div>
+      <div class="hero">${heroLineup().map((id, i) => creatureSvg(id, { size: i === 1 ? 112 : 84 })).join('')}</div>
       <h1>Fieldmarks</h1>
-      <p class="tag">Places leave behind living impressions. You are the field researcher who finds them, steadies them, and writes them down.</p>
+      <p class="tag">Places leave behind living impressions — <b>Lingerlings</b>. You are the field researcher who finds them, steadies them, and writes them into your Field Guide.</p>
       ${scan ? `<div class="note">The Field Scanner widget sent you here. Tap below to scan with a fresh location from this browser — or continue in Demo if location isn't allowed here.</div>` : ''}
       <button class="btn primary wide" data-act="start-live">${scan ? 'Scan with My Location' : has('live') ? 'Continue with My Location' : 'Use My Location'}<small>Your surroundings become the map</small></button>
       <button class="btn blue wide" data-act="start-demo">${has('demo') ? 'Continue Demo' : 'Play Demo'}<small>Fictional neighborhood, pretend walking, full chapter</small></button>
@@ -246,6 +247,13 @@ export class App {
     this.renderBanner();
   }
 
+  private icons = new Map<string, HTMLImageElement>();
+  icon(id: string): HTMLImageElement {
+    let im = this.icons.get(id);
+    if (!im) { im = new Image(); im.src = creatureDataUrl(id); this.icons.set(id, im); }
+    return im;
+  }
+
   refreshSignals() {
     if (!this.pos || !this.cell || !this.mode) { this.signals = []; this.renderSheet(); return; }
     this.signals = buildSignals({ lat: this.pos.lat, lon: this.pos.lon, cell: this.cell, now: this.now(), tzOffsetMin: this.tz, habitatOf: (k) => this.habitat.get(k) ?? 'neutral', profile: this.p });
@@ -259,7 +267,7 @@ export class App {
     r.player.accPx = this.pos.accuracy * pxPerM;
     r.radiusPx = PLAY_RADIUS_M * pxPerM;
     r.reducedMotion = this.reducedMotion;
-    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId] }));
+    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId], icon: this.p.guide[s.speciesId] ? this.icon(s.speciesId) : null, variant: s.variant }));
     this.renderSheet();
   }
 
@@ -413,8 +421,8 @@ export class App {
         const known = !!this.p.guide[sel.speciesId];
         const can = sel.playable && !recovering && !this.p.battle;
         html += `<div class="card" style="margin:8px 0" id="sigDetail">
-          <div class="detail"><div class="portrait">${creatureSvg(sel.speciesId, { silhouette: !known })}</div>
-          <div><h2 style="font-size:18px">${esc(this.signalName(sel))}</h2>
+          <div class="detail"><div class="portrait h-bg-${sel.habitat}">${creatureSvg(sel.speciesId, { silhouette: !known, variant: known && sel.variant })}</div>
+          <div><h2 style="font-size:18px">${esc(this.signalName(sel))}${sel.variant ? ' <span class="gleam-tag inline">✦</span>' : ''}</h2>
             <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span></div>
             <div class="muted" style="font-size:13px">${sel.kind === 'chapter' ? 'Right beside you' : `≈ ${fmtDist(sel.distance)} away · ${sel.playable ? 'within reach from here' : 'out of reach'}`}</div></div></div>
           <p style="margin:4px 0 8px"><i>“${esc(sel.clue)}”</i></p>
@@ -423,8 +431,8 @@ export class App {
           <p class="fine">Signals are impressions, not destinations — play them from wherever you're standing safely.</p></div>`;
       }
       html += `<ul class="list" aria-label="Nearby signals">` + (this.signals.length ? this.signals.slice(0, 8).map((s) => `<li><button class="sig" data-act="select" data-id="${s.id}" aria-pressed="${s.id === this.selected}">
-          <span class="swatch" style="background:${s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat]}">${this.p.guide[s.speciesId] ? '✦' : '?'}</span>
-          <span class="t"><b>${esc(this.signalName(s))}${s.chime ? ' ♪' : ''}</b><small>${s.kind === 'chapter' ? 'beside you' : '≈ ' + fmtDist(s.distance)} · ${esc(s.clue)}</small></span>
+          <span class="swatch" style="background:${s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat]}">${this.p.guide[s.speciesId] ? creatureSvg(s.speciesId, { size: 30, shadow: false, variant: s.variant }) : '?'}</span>
+          <span class="t"><b>${esc(this.signalName(s))}${s.chime ? ' ♪' : ''}${s.variant ? ' <span class="gleam-tag inline">✦</span>' : ''}</b><small>${s.kind === 'chapter' ? 'beside you' : '≈ ' + fmtDist(s.distance)} · ${esc(s.clue)}</small></span>
           <span class="stars" aria-label="Difficulty ${s.difficulty}">${stars(s.difficulty)}</span></button></li>`).join('')
         : `<li class="muted">${this.pos ? 'No signals right now.' : 'Signals appear once you have a position.'}</li>`) + `</ul>`;
       html += `<div class="row" style="margin-top:8px"><button class="btn wide" data-act="survey" ${!this.pos || cd > 0 ? `aria-disabled="true" data-why="${!this.pos ? 'Needs a position' : 'Survey recharging'}"` : ''}>Survey here${cd > 0 ? ` · ${Math.ceil(cd / 1000)}s` : ''}<small>Stand still and listen for a new lead</small></button></div>`;
@@ -477,7 +485,7 @@ export class App {
     if (now < this.p.recoverUntil) return;
     const hp = currentHp(this.p, now);
     observe(this.p, s.speciesId, now);
-    this.p.battle = createBattle({ key: s.key, speciesId: s.speciesId, difficulty: s.difficulty, guided: s.guided, lead: s.lead, player: snapshot(this.p), companions: this.p.companions, nonce: this.p.nonce, hp: Math.max(1, hp) });
+    this.p.battle = createBattle({ key: s.key, speciesId: s.speciesId, difficulty: s.difficulty, guided: s.guided, lead: s.lead, variant: s.variant, player: snapshot(this.p), companions: this.p.companions, nonce: this.p.nonce, hp: Math.max(1, hp) });
     this.p.hp = hp; this.p.hpAt = now;
     await this.persist();
     sfx.tap();
@@ -548,7 +556,7 @@ export class App {
     const g = this.p.guide[sp.id];
     if (b.outcome === 'captured') {
       const canEquip = !this.p.companions.includes(sp.id) && this.p.companions.length < 2;
-      this.modal(`<div class="detail"><div class="portrait">${creatureSvg(sp.id)}</div><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
+      this.modal(`<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120 })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
         <p><b>+${r.xp} XP</b>${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
         <div class="bar xp" aria-label="XP"><i style="width:${(100 * this.p.xp) / xpToNext(this.p.level)}%"></i></div>
         <p class="muted">Companion ability — <b>${esc(sp.companion.name)}</b>: ${esc(sp.companion.text)}</p>
@@ -607,13 +615,16 @@ export class App {
     const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'focused-strike', 'read-timing', 'hold-fast'];
     el.innerHTML = `
       <div class="arena ${anim}" id="arena">
-        <div class="foe"><div class="art">${creatureSvg(sp.id)}</div>
+        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${creatureSvg(sp.id, { variant: !!b.variant, size: 132 })}</div>
+          ${hitAmt ? `<div class="float">−${hitAmt}</div><div class="spark" aria-hidden="true">${'<i></i>'.repeat(6)}</div>` : ''}
+          ${b.outcome === 'captured' ? `<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>` : ''}
+          ${b.variant ? '<span class="gleam-tag">✦ Gleaming</span>' : ''}</div>
+        <div class="foe">
           <div style="flex:1;min-width:0"><div class="row between"><h2 style="font-size:20px">${esc(sp.name)}</h2><span class="stars">${stars(b.difficulty)}</span></div>
             <div class="row" style="gap:6px"><span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
             <div style="margin-top:6px" aria-label="Flux ${b.flux} of ${b.maxFlux}"><div class="row between" style="font-size:12px"><span>Flux ${b.flux}/${b.maxFlux}</span><span>band ≤ 50%</span></div><div class="bar flux"><span class="band"></span><i style="width:${fluxPct}%"></i><span class="mark"></span></div></div>
             <div class="row" style="margin-top:6px;font-size:12px">Steady <span class="pips steady">${[0, 1, 2].map((i) => `<i class="${i < b.steady ? 'on' : ''}"></i>`).join('')}</span></div>
             <div class="statuses">${statuses}</div></div></div>
-        ${hitAmt ? `<div class="float" style="color:var(--accent)">−${hitAmt}</div>` : ''}
         ${b.outcome ? '' : `<div class="intent k-${it.kind}" aria-live="polite"><span class="ico" aria-hidden="true">${INTENT_ICON[it.kind]}</span><div><small class="muted">Next action</small><div><b>${esc(intentText(it))}</b></div></div></div>
         ${depth > 1 ? `<div class="forecast" aria-label="Forecast">${Array.from({ length: depth - 1 }, (_, i) => `<span>then: ${esc(intentAt(b, i + 1).label)}</span>`).join('')}</div>` : ''}`}
       </div>
@@ -626,7 +637,7 @@ export class App {
       ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
         const c = SPECIES_BY_ID[cid]; const r = companionReady(b, cid);
         return `<button class="btn" data-act="comp" data-id="${cid}" data-turn="${b.turn}" ${r.ok ? '' : `aria-disabled="true" data-why="${esc(r.why!)}"`}>${creatureSvg(cid, { size: 36 })}<span><b>${esc(c.companion.name)}</b><small>${r.ok ? esc(c.companion.text) : esc(r.why!)}</small></span></button>`;
-      }).join('')}</div>` : `<p class="fine">No companions equipped. Capture a Fieldmark and equip it in Researcher.</p>`}`}
+      }).join('')}</div>` : `<p class="fine">No companions equipped. Capture a Lingerling and equip it in Researcher.</p>`}`}
       <div class="card ${ph ? 'player-hit' : ''}" style="padding:10px">
         <div class="row between"><b>You · Lv ${b.player.level}</b><span style="font-size:13px">HP ${b.hp}/${b.maxHp}</span></div>
         <div class="bar hp"><i style="width:${(100 * b.hp) / b.maxHp}%"></i></div>
@@ -652,12 +663,13 @@ export class App {
       const st = this.p.guide[s.id]?.state ?? 'unknown';
       return (this.guideFilter.hab === 'all' || s.habitat === this.guideFilter.hab) && (this.guideFilter.state === 'all' || st === this.guideFilter.state);
     });
-    el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row" style="gap:16px"><span><b>${obs}</b>/12 observed</span><span><b>${cat}</b>/12 cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
+    el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row" style="gap:16px"><span><b>${obs}</b>/${SPECIES.length} observed</span><span><b>${cat}</b>/${SPECIES.length} cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
       <div class="filters" role="group" aria-label="Filter by habitat">${habs.map((h) => `<button data-act="gfilter-h" data-v="${h}" aria-pressed="${this.guideFilter.hab === h}">${h === 'all' ? 'All habitats' : HABITAT_LABEL[h]}</button>`).join('')}</div>
       <div class="filters" role="group" aria-label="Filter by discovery">${sts.map((s) => `<button data-act="gfilter-s" data-v="${s}" aria-pressed="${this.guideFilter.state === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
       <div class="grid">${list.map((s) => {
         const g = this.p.guide[s.id];
-        return `<button class="entry ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `Cataloged ×${g.captures}` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small></button>`;
+        const no = String(SPECIES.indexOf(s) + 1).padStart(2, '0');
+        return `<button class="entry hab-${s.habitat} ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `Cataloged ×${g.captures}` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small></button>`;
       }).join('') || '<p class="muted">Nothing matches these filters yet.</p>'}</div>`;
   }
 
@@ -667,13 +679,14 @@ export class App {
     const st = g?.state ?? 'unknown';
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
-    this.modal(`<div class="detail"><div class="portrait">${creatureSvg(id, { silhouette: !g })}</div><div><h2>${g ? esc(s.name) : 'Unknown Fieldmark'}</h2>
+    this.modal(`<div class="detail"><div class="portrait">${creatureSvg(id, { silhouette: !g })}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
       <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span></div></div></div>
       ${g ? `<p>${esc(s.blurb)}</p>` : `<p class="muted">Not yet observed.</p>`}
       <h3>Time & place</h3><p>${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
       ${s.rareClue && g ? `<p class="muted"><i>Field rumor: ${esc(s.rareClue)}</i></p>` : ''}
       <h3>Encounter behavior</h3><p>${g ? esc(s.behavior) : '—'}</p>
-      <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Sightings: ${g?.seen ?? 0}</p>
+      <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Sightings: ${g?.seen ?? 0}${g?.variants ? ` · Gleaming ×${g.variants}` : ''}</p>
+      ${g?.variants ? `<div class="row" style="gap:8px">${creatureSvg(id, { size: 64 })}${creatureSvg(id, { size: 64, variant: true })}<span class="muted" style="font-size:13px">Normal and Gleaming</span></div>` : ''}
       <div class="bar xp" aria-label="Research progress"><i style="width:${(rl / 3) * 100}%"></i></div>
       <p class="fine">Research levels at 1, 3 and 5 captures. Duplicate captures earn research credit; each signal rewards once.</p>
       <h3>Companion ability</h3><p>${st === 'cataloged' ? `<b>${esc(s.companion.name)}</b> — ${esc(s.companion.text)} <span class="muted">(cooldown ${s.companion.cooldown})</span>` : 'Capture it to learn.'}</p>
@@ -718,7 +731,7 @@ export class App {
       }).join('')}</div>
       <div class="card"><h2>Companions <span class="muted" style="font-size:14px">(${p.companions.length}/2)</span></h2>
         ${caps.length ? caps.map((s) => `<div class="row between" style="margin:8px 0"><div class="row">${creatureSvg(s.id, { size: 44 })}<div><b>${esc(s.name)}</b><div class="muted" style="font-size:13px">${esc(s.companion.name)}: ${esc(s.companion.text)}</div></div></div>
-          <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Fieldmark to gain a companion.</p>'}</div>
+          <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Lingerling to gain a companion.</p>'}</div>
       <div class="card"><h2>Research assignments</h2>${ASSIGNMENTS.map((a, i) => `<div style="margin:8px 0"><b>${aDone[i] ? '✅' : '⬜️'} ${a.name}</b> <span class="chip">${a.teaches}</span><div class="muted" style="font-size:13px">${a.text}${i === 1 ? ` (${Math.min(2, c.a2)}/2)` : ''}</div></div>`).join('')}
         <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>
       <div class="card"><h2>Settings</h2>
@@ -803,6 +816,13 @@ export function locationHelp(ua = navigator.userAgent): string {
   if (ios) return 'Safari: Settings app › Privacy & Security › Location Services › Safari Websites › While Using, or the aA menu › Website Settings › Location.';
   if (/Android/.test(ua)) return 'Android: tap the icon left of the address bar › Permissions › Location › Allow, and make sure device Location is on.';
   return 'Use the icon left of the address bar to allow Location for this site.';
+}
+
+/** Three Lingerlings for the title screen, changing daily. */
+function heroLineup(): string[] {
+  const pool = SPECIES.filter((s) => s.tier < 4).map((s) => s.id);
+  const d = Math.floor(Date.now() / 86_400_000);
+  return [pool[d % pool.length], pool[(d * 7 + 3) % pool.length], pool[(d * 13 + 5) % pool.length]].filter((v, i, a) => a.indexOf(v) === i);
 }
 
 function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }

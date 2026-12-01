@@ -20,7 +20,7 @@ export const TRAIL_CLUES = [
 ];
 
 export const ASSIGNMENTS = [
-  { id: 'a1', name: 'First Impressions', teaches: 'Probe → Attune → Bind', text: 'Stabilize and capture your first Fieldmark.' },
+  { id: 'a1', name: 'First Impressions', teaches: 'Probe → Attune → Bind', text: 'Stabilize and capture your first Lingerling.' },
   { id: 'a2', name: 'Read the Charge', teaches: 'Telegraphs & Brace', text: 'Brace 2 released charges (a heavy move after “charging…”).' },
   { id: 'a3', name: 'Focus Discipline', teaches: 'Focus & companions', text: 'In one encounter: Attune twice, use companion abilities twice, then capture.' },
 ];
@@ -35,9 +35,9 @@ export function stepInfo(p: Profile): StepInfo {
     case 2: return { title: 'Follow the hum', goal: `Gather clues about the hum (${c.clues}/3).`, hint: 'Survey from where you stand, or study any nearby signal. Try your companion’s ability.' };
     case 3: return { title: 'Read the Charge', goal: `Capture the Railknell and Brace released charges (${Math.min(2, c.a2)}/2).`, hint: 'When it shows “Tuning…”, the Toll lands next turn. Brace into it to leave it Exposed.' };
     case 4: return { title: 'Focus Discipline', goal: 'In one encounter: Attune ×2 and use companions ×2, then capture.', hint: 'The Rainprint drinks Focus. Brace to refill, and lean on your companions.' };
-    case 5: return { title: 'Field Survey', goal: `Catalog ${SURVEY_TARGET} different Fieldmarks (${catalogCount(p)}/${SURVEY_TARGET}).`, hint: 'Study the signals around you. Survey for new leads; different habitats and hours call different Fieldmarks.' };
+    case 5: return { title: 'Field Survey', goal: `Catalog ${SURVEY_TARGET} different Lingerlings (${catalogCount(p)}/${SURVEY_TARGET}).`, hint: 'Study the signals around you. Survey for new leads; different habitats and hours call different Fieldmarks.' };
     case 6: return { title: 'The Last Departure', goal: 'Answer the Midnight Terminus.', hint: 'Brace its arrivals, keep Focus for Attune, interrupt or shield with companions.' };
-    default: return { title: 'Chapter complete', goal: 'Keep exploring. Rare Fieldmarks leave clues in the Field Guide.', hint: 'Different hours and habitats call different Fieldmarks.' };
+    default: return { title: 'Chapter complete', goal: 'Keep exploring. Rare Lingerlings leave clues in the Field Guide.', hint: 'Different hours and habitats call different Fieldmarks.' };
   }
 }
 
@@ -65,6 +65,7 @@ export interface BattleResult {
   newCatalog: boolean;
   duplicate: boolean;
   alreadyClaimed: boolean;
+  gleaming?: boolean;
   messages: string[];
 }
 
@@ -122,6 +123,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   p.totals.captures++;
   award(p, captureXp(b.speciesId, b.difficulty, r.duplicate), r);
   if (r.duplicate) r.messages.push(`Research credit: ${SPECIES_BY_ID[b.speciesId].name} ×${g.captures}.`);
+  if (b.variant) { g.variants = (g.variants ?? 0) + 1; r.gleaming = true; award(p, 10, r); r.messages.push('A Gleaming specimen! Noted in your Field Guide (+10 XP).'); }
 
   const c = p.chapter;
   if (b.lead === 'ch:moth' && c.step === 0) { c.a1 = true; c.step = 1; award(p, 40, r); r.messages.push('Assignment complete: First Impressions (+40 XP).'); }

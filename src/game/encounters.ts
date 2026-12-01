@@ -4,12 +4,12 @@
  * on habitat read from the map source. Chapter leads always sit beside the player.
  */
 import {
-  baseLeads, cellKey, distanceM, fnv1a, leadLatLon, localHourOfWindow, mulberry32, neighborhood, phaseOfHour,
+  baseLeads, cellKey, distanceM, fnv1a, hashFloat, leadLatLon, localHourOfWindow, mulberry32, neighborhood, phaseOfHour,
   PLAY_RADIUS_M, timeWindow, type Cell,
 } from '../shared/core';
 import type { Phase } from '../shared/basePool';
 import { BASE_POOL } from '../shared/basePool';
-import { HABITAT_POOL, SPECIES_BY_ID, type Habitat } from '../data/species';
+import { HABITAT_POOL, NEUTRAL_SURVEY_EXTRA, SPECIES_BY_ID, type Habitat } from '../data/species';
 import { chapterLeads } from './chapter';
 import { cellHash, claimKey, type Profile, type SurveyRecord } from './profile';
 
@@ -30,6 +30,13 @@ export interface Signal {
   clue: string;
   chime: boolean;
   habitat: Habitat;
+  /** Rare cosmetic "Gleaming" variant (deterministic per signal). */
+  variant: boolean;
+}
+
+export const GLEAM_CHANCE = 1 / 16;
+export function isGleaming(id: string): boolean {
+  return !id.startsWith('ch:') && hashFloat('gleam', id) < GLEAM_CHANCE;
 }
 
 export const TERRAIN_SLOTS = [2];
@@ -77,7 +84,8 @@ export function buildSignals(o: BuildOpts): Signal[] {
   const win = timeWindow(o.now);
   const out: Signal[] = [];
   const claimed = o.profile.claims;
-  const push = (s: Omit<Signal, 'key' | 'distance' | 'playable'>) => {
+  const push = (s0: Omit<Signal, 'key' | 'distance' | 'playable' | 'variant'>) => {
+    const s = { ...s0, variant: isGleaming(s0.id) };
     const key = claimKey(s.id);
     if (key in claimed) return;
     const distance = distanceM(o.lat, o.lon, s.lat, s.lon);
@@ -123,7 +131,8 @@ export function makeSurvey(p: Profile, c: Cell, now: number, tzOffsetMin: number
   const n = p.surveys.filter((s) => s.cellHash === h && s.window === win).length;
   const rng = mulberry32(fnv1a('fm1s|' + ck + '|' + win + '|' + n));
   const phase = phaseOfHour(localHourOfWindow(win, tzOffsetMin));
-  const pool = habitat === 'neutral' ? BASE_POOL.map((b) => ({ id: b.id, w: b.w })) : [...HABITAT_POOL[habitat], ...BASE_POOL.map((b) => ({ id: b.id, w: b.w }))];
+  const base = BASE_POOL.map((b) => ({ id: b.id, w: b.w }));
+  const pool = habitat === 'neutral' ? [...base, ...NEUTRAL_SURVEY_EXTRA] : [...HABITAT_POOL[habitat], ...base];
   const speciesId = pickFrom(pool, phase, rng());
   const rec: SurveyRecord = { cellHash: h, window: win, n, speciesId, fx: 0.25 + rng() * 0.5, fy: 0.25 + rng() * 0.5, difficulty: Math.min(3, SPECIES_BY_ID[speciesId].tier) as 1 | 2 | 3 };
   p.surveys.push(rec);

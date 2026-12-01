@@ -115,13 +115,13 @@ try {
     await page.click('#tab-guide');
     await page.waitForSelector('.entry');
     const gtxt = await page.textContent('#v-guide');
-    check('Field Guide shows totals and the new entry', /1<\/b>\/12|1\/12/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
+    check('Field Guide shows totals and the new entry', /1<\/b>\/24/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
     await page.screenshot({ path: OUT + '06-field-guide.png' });
     await page.click('[data-act="gfilter-s"][data-v="unknown"]');
-    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 11);
+    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 23);
     await page.click('[data-act="gfilter-s"][data-v="all"]');
     await page.click('[data-act="gfilter-h"][data-v="water"]');
-    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 2);
+    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 5);
     await page.click('[data-act="gfilter-h"][data-v="all"]');
     await page.click('[data-act="entry"][data-id="porchlight-moth"]');
     await page.waitForSelector('#modal .panel');

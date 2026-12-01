@@ -2,7 +2,7 @@
 
 *A pocket field-journal RPG that turns the streets around you into a small playable map.*
 
-Places leave behind living impressions called **Fieldmarks**: a train passing at night, wind through a vacant lot, rain on a sidewalk. You're a field researcher. You find these impressions, stabilize them in short turn-based encounters, and record them in your **Field Guide**. Fieldmarks you capture become companions with their own abilities.
+Places leave behind living impressions called **Lingerlings**: a train passing at night, wind through a vacant lot, rain on a sidewalk. You're a field researcher. You find them, stabilize them in short turn-based encounters, and record them in your **Field Guide**. Lingerlings you capture become companions with their own abilities.
 
 - **Play:** https://outerheavenx.github.io/fieldmark/ (opens on iPhone Safari with zero setup; tap **Play Demo** if you don't want to share your location)
 - **Widget script:** [`scriptable/FieldmarksScanner.js`](scriptable/FieldmarksScanner.js), also served at https://outerheavenx.github.io/fieldmark/FieldmarksScanner.js
@@ -82,7 +82,20 @@ A failed Bind costs one Steady stack, adds 8% Flux and gives the Fieldmark its t
 
 **Duplicates.** A repeat capture gives research credit (research levels at 1, 3 and 5 captures) and half XP. Each encounter rewards once.
 
-**Fieldmarks.** There are 12 original species across five habitats: Urban, Water, Green, Transit, plus a chapter boss. They are Porchlight Moth, Crosswalk Choir, Rainprint, Railknell, Rootscript, Windowwake, Curbsprout, Turnstile Hare, Fogloom, Hedgewhistle, Static Lark and Midnight Terminus. All art is original inline SVG, and silhouettes are shown until a species is observed.
+**Lingerlings.** There are 24 original species across four habitats (Urban, Water, Green, Transit), including the chapter boss:
+
+| Habitat | Lingerlings |
+|---|---|
+| Urban | Porchlight Moth, Crosswalk Choir, Windowwake (rare), Neonewt, Parcelpine, Plugpup |
+| Water | Rainprint, Fogloom (rare), Coinkoi, Skimmerling, Runnel Otter |
+| Green | Rootscript, Curbsprout, Hedgewhistle, Mossquito, Thimbleknight, Sprinklershrew |
+| Transit | Railknell, Turnstile Hare, Static Lark, Ticketbat, Shelterback, Gapgecko, Midnight Terminus (chapter boss) |
+
+All art is original inline SVG, with gradient shading, soft shadows and catchlight eyes. Silhouettes are shown until a species is observed. Each species has its own companion ability.
+
+**Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
+
+**Battle stages.** Each habitat has its own backdrop (skyline, pond, park, platform), lit by your local time of day: dawn, day, dusk or night with stars and lit windows.
 
 ## Map source
 

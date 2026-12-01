@@ -1,7 +1,7 @@
 /** Compact canvas renderer with a subdued field-journal palette and bright signals. */
 import type { MapFeature } from './types';
 
-export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean }
+export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean; icon?: HTMLImageElement | null; variant?: boolean }
 
 const PAL = {
   paper: '#efe6d0', urban: '#e7dcc2', green: '#c5d49f', greenHatch: '#a9bd7c', water: '#9cc2cb', waterEdge: '#6f9aa6',
@@ -166,11 +166,35 @@ export class MapRenderer {
       const grd = c.createRadialGradient(x, y, 2, x, y, rr + 8);
       grd.addColorStop(0, hexA(s.color, 0.85 * a)); grd.addColorStop(1, hexA(s.color, 0));
       c.fillStyle = grd; c.beginPath(); c.arc(x, y, rr + 8, 0, Math.PI * 2); c.fill();
-      c.lineWidth = s.selected ? 4 : 2.5; c.strokeStyle = s.selected ? '#1d1a14' : hexA('#2a2418', a);
-      c.fillStyle = hexA(s.color, a);
-      c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.fill(); c.stroke();
-      c.fillStyle = '#1d1a14'; c.font = 'bold 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(s.known ? '✦' : '?', x, y + 0.5);
+      const icon = s.icon && s.icon.complete && s.icon.naturalWidth ? s.icon : null;
+      const R = icon ? 15 : 10;
+      c.globalAlpha = a;
+      c.lineWidth = s.selected ? 4 : 2.5; c.strokeStyle = s.selected ? '#1d1a14' : '#2a2418';
+      c.fillStyle = icon ? '#fbf6e8' : s.color;
+      c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fill();
+      if (icon) {
+        c.save(); c.beginPath(); c.arc(x, y, R - 1.5, 0, Math.PI * 2); c.clip();
+        c.fillStyle = hexA(s.color, 0.35); c.fillRect(x - R, y - R, R * 2, R * 2);
+        c.drawImage(icon, x - R + 1, y - R + 1, R * 2 - 2, R * 2 - 2);
+        c.restore();
+        c.strokeStyle = s.selected ? '#1d1a14' : s.color; c.lineWidth = s.selected ? 4 : 3;
+      }
+      c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.stroke();
+      if (!icon) {
+        c.fillStyle = '#1d1a14'; c.font = 'bold 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(s.known ? '✦' : '?', x, y + 0.5);
+      }
+      if (s.variant) {
+        c.fillStyle = '#ffe58a'; c.strokeStyle = '#a07a12'; c.lineWidth = 1;
+        for (let k = 0; k < 3; k++) {
+          const ang = t / 900 + (k * Math.PI * 2) / 3;
+          const sx = x + Math.cos(ang) * (R + 7), sy = y + Math.sin(ang) * (R + 7);
+          c.beginPath();
+          for (let q = 0; q < 8; q++) { const rr = q % 2 ? 1.6 : 4.2; const aa = (q * Math.PI) / 4; c.lineTo(sx + Math.cos(aa) * rr, sy + Math.sin(aa) * rr); }
+          c.closePath(); c.fill(); c.stroke();
+        }
+      }
+      c.globalAlpha = 1;
       if (s.chime) {
         for (let i = 0; i < 3; i++) {
           c.strokeStyle = hexA('#1d1a14', 0.6); c.lineWidth = 1.5;

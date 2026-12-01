@@ -13,7 +13,7 @@ import { fnv1a } from '../shared/core';
 
 export type Mode = 'live' | 'demo';
 
-export interface GuideEntry { state: 'observed' | 'cataloged'; seen: number; captures: number; firstSeen: number }
+export interface GuideEntry { state: 'observed' | 'cataloged'; seen: number; captures: number; firstSeen: number; variants?: number }
 export interface ChapterState {
   step: number;
   clues: number;

@@ -11,7 +11,7 @@
  *     + 0.10 × failed Bind attempts this encounter (familiarity)
  *     + 0.25 if Guided (first chapter encounter only)
  *     − rarity: common 0, uncommon 0.05, rare 0.12, chapter boss 0.15
- * A failed Bind costs one Steady stack and the Fieldmark surges +8% Flux.
+ * A failed Bind costs one Steady stack and the Lingerling surges +8% Flux.
  * The roll is seeded from the encounter key + a save-level nonce, so reloading
  * cannot re-roll a result.
  */
@@ -36,6 +36,7 @@ export interface BattleState {
   difficulty: 1 | 2 | 3;
   guided: boolean;
   lead: string | null;
+  variant?: boolean;
   turn: number;
   flux: number;
   maxFlux: number;
@@ -79,7 +80,7 @@ export function braceReduction(p: PlayerSnapshot): number { return Math.min(0.9,
 const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15];
 
 export function createBattle(opts: {
-  key: string; speciesId: string; difficulty: 1 | 2 | 3; guided?: boolean; lead?: string | null;
+  key: string; speciesId: string; difficulty: 1 | 2 | 3; guided?: boolean; lead?: string | null; variant?: boolean;
   player: PlayerSnapshot; companions: string[]; nonce: number; hp?: number;
 }): BattleState {
   const sp = SPECIES_BY_ID[opts.speciesId];
@@ -87,13 +88,13 @@ export function createBattle(opts: {
   const maxFlux = Math.round(sp.maxFlux * (1 + 0.2 * (opts.difficulty - 1)));
   const maxHp = playerMaxHp(opts.player);
   return {
-    v: 1, key: opts.key, speciesId: sp.id, difficulty: opts.difficulty, guided: !!opts.guided, lead: opts.lead ?? null,
+    v: 1, key: opts.key, speciesId: sp.id, difficulty: opts.difficulty, guided: !!opts.guided, lead: opts.lead ?? null, variant: !!opts.variant,
     turn: 1, flux: maxFlux, maxFlux, patternIndex: 0,
     hp: Math.min(maxHp, opts.hp ?? maxHp), maxHp, focus: 3, maxFocus: playerMaxFocus(opts.player),
     steady: 0, exposed: false, spent: false, flicker: false, bracing: 0, shield: 0, slick: false, decoy: false,
     jolt: false, lull: false, interrupt: false, tollCharged: false, readAhead: 0, bindBonus: [], failedBinds: 0,
     cooldowns: {}, companionUsedTurn: 0, companions: opts.companions.filter((c) => SPECIES_BY_ID[c]).slice(0, 2),
-    revealed: false, log: [`A ${sp.name} resolves out of the air.`], stats: { braces: 0, bracedReleases: 0, attunes: 0, companionUses: 0, probes: 0 },
+    revealed: false, log: [opts.variant ? `A Gleaming ${sp.name} shimmers into view!` : `A ${sp.name} resolves out of the air.`], stats: { braces: 0, bracedReleases: 0, attunes: 0, companionUses: 0, probes: 0 },
     outcome: null, nonce: opts.nonce, player: { ...opts.player, unlocked: [...opts.player.unlocked] },
   };
 }
@@ -183,11 +184,25 @@ export function useCompanion(prev: BattleState, cid: string): { state: BattleSta
     case 'hedgewhistle': b.steady = Math.min(3, b.steady + 1); break;
     case 'static-lark': b.jolt = true; break;
     case 'midnight-terminus': b.focus = Math.min(b.maxFocus, b.focus + 2); b.bindBonus.push({ label: 'Last Call', value: 0.2, turns: 1 }); break;
+    default: applyEffects(b, sp.companion.name, sp.companion.effects ?? {}, ev);
   }
   const msg = `${sp.name} uses ${sp.companion.name}.`;
   pushLog(b, msg);
   ev.push({ type: 'info', text: msg });
   return { state: b, events: ev };
+}
+
+function applyEffects(b: BattleState, name: string, e: import('../data/species').CompanionEffects, ev: BattleEvent[]) {
+  if (e.focus) b.focus = Math.min(b.maxFocus, b.focus + e.focus);
+  if (e.heal) { b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * e.heal)); ev.push({ type: 'heal', text: name }); }
+  if (e.steady) b.steady = Math.min(3, b.steady + e.steady);
+  if (e.bind) b.bindBonus.push({ label: name, value: e.bind, turns: 1 });
+  if (e.trim) b.flux = Math.max(fluxFloor(b), b.flux - Math.round(b.maxFlux * e.trim));
+  if (e.shield) { b.shield += e.shield; ev.push({ type: 'shield', text: `Shield +${e.shield}` }); }
+  if (e.decoy) b.decoy = true;
+  if (e.lull) b.lull = true;
+  if (e.jolt) b.jolt = true;
+  if (e.forecast) b.readAhead = Math.max(b.readAhead, e.forecast + 1);
 }
 
 function fluxFloor(b: BattleState) { return Math.round(b.maxFlux * 0.08); }
@@ -199,7 +214,7 @@ function damageFlux(b: BattleState, amount: number, ev: BattleEvent[], label: st
   ev.push({ type: 'hit', text: `${label}: −${d} Flux`, amount: d });
 }
 
-/** Player main action, then the Fieldmark's telegraphed action. */
+/** Player main action, then the Lingerling's telegraphed action. */
 export function act(prev: BattleState, id: AbilityId): { state: BattleState; events: BattleEvent[] } {
   const ok = canUse(prev, id);
   if (!ok.ok) return { state: prev, events: [{ type: 'info', text: ok.why! }] };

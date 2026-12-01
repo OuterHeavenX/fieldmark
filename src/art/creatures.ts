@@ -1,98 +1,283 @@
-/** Original illustrated creatures as inline SVG (100×100). Silhouette mode = ink only. */
+/**
+ * Original illustrated Lingerlings as inline SVG (100×100 viewBox).
+ * Shared shading kit: gradient bodies, soft ground shadow, highlights, eyes with catchlights.
+ * Silhouette mode draws ink only (Field Guide "Unknown" state).
+ * Every SVG gets unique gradient ids, so many portraits can share a page.
+ */
 import { SPECIES_BY_ID } from '../data/species';
 
 const INK = '#2b2419';
+let uidSeq = 0;
 
-type Draw = (a: string, b: string, ink: string, sil: boolean) => string;
+interface P {
+  /** body fill (gradient url, or ink in silhouette mode) */ a: string;
+  /** accent fill */ b: string;
+  /** raw colors */ A: string; B: string;
+  k: string;
+  sil: boolean;
+  u: string;
+}
+
+type Draw = (p: P) => string;
+
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  const r = f((n >> 16) & 255), g = f((n >> 8) & 255), bl = f(n & 255);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+}
+
+const eye = (p: P, x: number, y: number, r = 3) => p.sil ? '' :
+  `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.k}"/><circle cx="${x - r * 0.35}" cy="${y - r * 0.35}" r="${Math.max(0.8, r * 0.38)}" fill="#fff"/>`;
+const shine = (p: P, x: number, y: number, rx: number, ry: number, rot = -25) => p.sil ? '' :
+  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".38" transform="rotate(${rot} ${x} ${y})"/>`;
+const blush = (p: P, x: number, y: number) => p.sil ? '' : `<ellipse cx="${x}" cy="${y}" rx="3.2" ry="2" fill="#ff7a7a" opacity=".45"/>`;
+const S = 'stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"';
 
 const ART: Record<string, Draw> = {
-  'porchlight-moth': (a, b, k, sil) => `
-    <path d="M50 46 L12 18 L20 58 Z" fill="${sil ? k : b}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M50 46 L88 18 L80 58 Z" fill="${sil ? k : b}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M50 50 L22 62 L34 82 Z M50 50 L78 62 L66 82 Z" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    ${sil ? '' : `<path d="M20 30 L44 44 M80 30 L56 44" stroke="${k}" stroke-width="1" opacity=".5"/>`}
-    <ellipse cx="50" cy="56" rx="7" ry="20" fill="${sil ? k : '#5a4630'}" stroke="${k}" stroke-width="2.5"/>
-    <circle cx="50" cy="52" r="5" fill="${sil ? k : '#ffd36b'}"/>${sil ? '' : `<circle cx="50" cy="52" r="10" fill="#ffd36b" opacity=".35"/>`}
-    <path d="M47 36 Q40 22 34 20 M53 36 Q60 22 66 20" stroke="${k}" stroke-width="2" fill="none"/>`,
-  'crosswalk-choir': (a, b, k, sil) => `
-    <rect x="47" y="56" width="6" height="38" fill="${k}"/>
-    ${[[18, 22], [40, 10], [62, 24], [30, 44], [56, 46]].map(([x, y], i) => `
-      <rect x="${x}" y="${y}" width="22" height="20" rx="3" fill="${sil ? k : '#2f3a36'}" stroke="${k}" stroke-width="2.5"/>
-      ${sil ? '' : `<g fill="${i % 2 ? a : b}"><circle cx="${x + 11}" cy="${y + 6}" r="2.2"/><path d="M${x + 11} ${y + 8} l-3 7 m3 -7 l3 7 m-3 -5 l-4 2 m4 -2 l4 2" stroke="${i % 2 ? a : b}" stroke-width="1.8" fill="none"/></g>`}`).join('')}
-    ${sil ? '' : `<circle cx="29" cy="50" r="2" fill="${k}"/><circle cx="35" cy="50" r="2" fill="${k}"/>`}`,
-  rainprint: (a, b, k, sil) => `
-    ${sil ? '' : `<defs><linearGradient id="slick" x1="0" x2="1"><stop offset="0" stop-color="#6a7fd6"/><stop offset=".35" stop-color="#58c4b3"/><stop offset=".65" stop-color="#e3a6e6"/><stop offset="1" stop-color="#f4d36d"/></linearGradient></defs>`}
-    <ellipse cx="50" cy="78" rx="40" ry="12" fill="${sil ? k : 'url(#slick)'}" stroke="${k}" stroke-width="2.5"/>
-    <path d="M30 76 Q26 50 44 42 Q58 36 60 22 Q62 12 74 14 Q84 18 78 26 Q70 30 70 38 Q68 56 54 72" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    ${sil ? '' : `<circle cx="72" cy="19" r="2.4" fill="${k}"/><path d="M40 60 Q50 54 58 58" stroke="${b}" stroke-width="2" fill="none"/><path d="M64 14 l-4 -6 m10 4 l1 -7" stroke="${k}" stroke-width="2"/>`}`,
-  railknell: (a, b, k, sil) => `
-    <path d="M34 10 L34 46 Q34 60 50 60 Q66 60 66 46 L66 10 L58 10 L58 46 Q58 52 50 52 Q42 52 42 46 L42 10 Z" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    <rect x="46" y="58" width="8" height="12" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5"/>
-    <path d="M48 70 L30 94 M50 70 L42 96 M50 70 L58 96 M52 70 L70 94" stroke="${k}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-    ${sil ? '' : `<path d="M28 12 q-6 6 0 12 M72 12 q6 6 0 12 M22 8 q-9 10 0 20 M78 8 q9 10 0 20" stroke="${b}" stroke-width="2" fill="none"/><circle cx="50" cy="40" r="2" fill="${k}"/>`}`,
-  rootscript: (a, b, k, sil) => `
-    <path d="M22 14 Q50 4 78 14 Q86 50 78 86 Q50 96 22 86 Q14 50 22 14 Z" fill="${sil ? k : '#8b6a45'}" stroke="${k}" stroke-width="2.5"/>
-    ${sil ? '' : `<g fill="none" stroke="${b}" stroke-width="1.8">
-      <ellipse cx="50" cy="50" rx="24" ry="30"/><ellipse cx="50" cy="50" rx="16" ry="21"/><ellipse cx="50" cy="50" rx="8" ry="11"/></g>
-      <path d="M30 30 q6 -4 10 2 t10 0 M56 72 q6 4 12 -2" stroke="${a}" stroke-width="2" fill="none"/>
-      <circle cx="42" cy="44" r="2.5" fill="${k}"/><circle cx="58" cy="44" r="2.5" fill="${k}"/>`}
-    <path d="M30 86 l-8 10 M50 92 l0 6 M70 86 l8 10" stroke="${k}" stroke-width="2.5"/>`,
-  windowwake: (a, b, k, sil) => `
-    <rect x="12" y="8" width="76" height="84" rx="2" fill="${sil ? k : '#27344a'}" stroke="${k}" stroke-width="2.5"/>
-    ${sil ? '' : `<path d="M50 8 V92 M12 50 H88" stroke="#4c5d7a" stroke-width="2"/><path d="M18 14 L40 36" stroke="#ffffff" stroke-width="3" opacity=".25"/>`}
-    <path d="M28 72 Q24 52 36 44 L30 24 L44 36 L56 36 L70 24 L64 44 Q78 52 72 72 Q60 80 50 76 Q40 80 28 72 Z" fill="none" stroke="${sil ? '#5c4e3a' : b}" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M70 70 Q90 70 84 50" fill="none" stroke="${sil ? '#5c4e3a' : b}" stroke-width="3" stroke-linecap="round"/>
-    ${sil ? '' : `<circle cx="43" cy="54" r="2" fill="${b}"/><circle cx="57" cy="54" r="2" fill="${b}"/>`}`,
-  curbsprout: (a, b, k, sil) => `
-    <path d="M4 94 L40 92 L46 86 L54 92 L96 94" stroke="${k}" stroke-width="2.5" fill="none"/>
-    <path d="M50 88 Q48 70 50 58" stroke="${sil ? k : '#5d8a3a'}" stroke-width="4" fill="none"/>
-    ${sil ? '' : `<path d="M50 78 q-14 -2 -16 -12 q12 0 16 8 M50 74 q12 -4 16 -14 q-12 2 -16 10" fill="#7aa64a" stroke="${k}" stroke-width="1.5"/>`}
-    <g stroke="${k}" stroke-width="2">${Array.from({ length: 16 }, (_, i) => { const t = (i / 16) * Math.PI * 2; const x = 50 + Math.cos(t) * 30, y = 36 + Math.sin(t) * 28; return `<path d="M50 36 L${x.toFixed(1)} ${y.toFixed(1)}" />`; }).join('')}</g>
-    <circle cx="50" cy="36" r="27" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-dasharray="6 3"/>
-    <circle cx="50" cy="38" r="14" fill="${sil ? k : b}" stroke="${k}" stroke-width="2"/>
-    ${sil ? '' : `<circle cx="45" cy="35" r="2" fill="${k}"/><circle cx="55" cy="35" r="2" fill="${k}"/><path d="M46 43 q4 4 8 0" stroke="${k}" stroke-width="2" fill="none"/>`}`,
-  'turnstile-hare': (a, b, k, sil) => `
-    <ellipse cx="54" cy="68" rx="28" ry="20" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5"/>
-    <circle cx="32" cy="52" r="14" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5"/>
-    <g stroke="${sil ? k : '#9aa3ab'}" stroke-width="6" stroke-linecap="round"><path d="M30 40 L22 10"/><path d="M34 40 L44 10"/><path d="M32 40 L32 6" opacity="${sil ? 1 : 0.7}"/></g>
-    <circle cx="32" cy="40" r="5" fill="${sil ? k : '#9aa3ab'}" stroke="${k}" stroke-width="2"/>
-    <path d="M40 84 l-4 10 M66 84 l6 10" stroke="${k}" stroke-width="3" stroke-linecap="round"/>
-    <circle cx="84" cy="62" r="6" fill="${sil ? k : b}" stroke="${k}" stroke-width="2"/>
-    ${sil ? '' : `<circle cx="28" cy="50" r="2.4" fill="${k}"/><path d="M48 64 h20 M48 70 h20" stroke="${b}" stroke-width="2"/>`}`,
-  fogloom: (a, b, k, sil) => `
-    ${sil ? '' : `<ellipse cx="50" cy="86" rx="44" ry="8" fill="#dfeff2" opacity=".8"/><ellipse cx="30" cy="80" rx="22" ry="6" fill="#eef8fa" opacity=".8"/>`}
-    <path d="M46 84 L44 60 M54 84 L56 60" stroke="${k}" stroke-width="2.5"/>
-    <path d="M30 56 Q36 36 54 38 Q72 40 70 60 Q60 66 44 64 Z" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5"/>
-    <path d="M58 40 Q56 22 66 16 Q74 14 74 20" fill="none" stroke="${sil ? k : a}" stroke-width="7" stroke-linecap="round"/>
-    <path d="M74 18 L94 24 L74 22 Z" fill="${sil ? k : '#d9b45a'}" stroke="${k}" stroke-width="2"/>
-    ${sil ? '' : `<circle cx="92" cy="28" r="4" fill="#ffe08a"/><circle cx="92" cy="28" r="8" fill="#ffe08a" opacity=".35"/><circle cx="70" cy="18" r="1.8" fill="${k}"/><path d="M36 54 Q48 46 62 52" stroke="${b}" stroke-width="2" fill="none"/>`}`,
-  hedgewhistle: (a, b, k, sil) => `
-    <path d="M24 60 Q22 34 46 30 Q70 28 76 50 Q78 72 52 76 Q30 78 24 60 Z" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5"/>
-    ${sil ? '' : Array.from({ length: 7 }, (_, i) => `<path d="M${32 + i * 6} ${46 + (i % 2) * 10} q6 -8 10 0 q-4 6 -10 0" fill="#7fb36d" stroke="${k}" stroke-width="1"/>`).join('')}
-    <path d="M74 46 L90 42 L76 52 Z" fill="${sil ? k : '#c9a24a'}" stroke="${k}" stroke-width="2"/>
-    <path d="M24 58 L6 50 L10 66 Z" fill="${sil ? k : '#3f7346'}" stroke="${k}" stroke-width="2"/>
-    <path d="M46 76 l-4 14 M58 76 l4 14" stroke="${k}" stroke-width="2.5"/>
-    ${sil ? '' : `<circle cx="66" cy="42" r="2.6" fill="${k}"/><path d="M88 30 q4 -4 8 0 M86 22 q6 -6 12 0" stroke="${k}" stroke-width="1.5" fill="none"/>`}`,
-  'static-lark': (a, b, k, sil) => `
-    <path d="M0 30 Q50 44 100 28" stroke="${k}" stroke-width="2" fill="none"/>
-    <path d="M26 58 L36 40 L44 52 L54 34 L62 50 L76 40 L70 62 Q56 74 38 70 Z" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M70 46 L88 40 L76 54" fill="${sil ? k : a}" stroke="${k}" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M26 60 L8 66 L14 56" fill="none" stroke="${k}" stroke-width="2.5"/>
-    <path d="M44 70 L42 84 M56 70 L58 84" stroke="${k}" stroke-width="2.5"/>
-    ${sil ? '' : `<path d="M30 62 l6 -4 l4 4 l6 -6 l4 4 l8 -6" stroke="${b}" stroke-width="2" fill="none"/><circle cx="78" cy="46" r="2" fill="${k}"/><path d="M90 52 l4 -2 l-2 4 l4 -1" stroke="#f3d34a" stroke-width="2" fill="none"/>`}`,
-  'midnight-terminus': (a, b, k, sil) => `
-    <path d="M8 80 Q20 50 40 60 Q60 70 70 44 Q78 22 94 20" stroke="${k}" stroke-width="22" fill="none" stroke-linecap="round"/>
-    <path d="M8 80 Q20 50 40 60 Q60 70 70 44 Q78 22 94 20" stroke="${sil ? k : a}" stroke-width="16" fill="none" stroke-linecap="round"/>
-    ${sil ? '' : [[14, 70], [24, 58], [36, 59], [48, 64], [60, 62], [68, 50], [74, 36], [82, 26]].map(([x, y]) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" fill="${b}"/>`).join('')}
-    ${sil ? '' : `<circle cx="92" cy="18" r="3" fill="#fff6d0"/><circle cx="92" cy="18" r="9" fill="#ffd27a" opacity=".3"/>`}`,
+  // ------------------------------------------------------------------ wave 1
+  'porchlight-moth': (p) => `
+    <path d="M50 46 L10 16 Q8 40 20 60 Z" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    <path d="M50 46 L90 16 Q92 40 80 60 Z" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<path d="M18 26 L44 44 M82 26 L56 44 M16 40 L42 48 M84 40 L58 48" stroke="${shade(p.A, -0.25)}" stroke-width="1.2" opacity=".6"/>`}
+    <path d="M50 50 L22 62 L34 84 Z M50 50 L78 62 L66 84 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<circle cx="50" cy="52" r="16" fill="#ffd36b" opacity=".28"/>`}
+    <ellipse cx="50" cy="57" rx="8" ry="21" fill="${p.sil ? p.k : '#5a4630'}" stroke="${p.k}" ${S}/>
+    <circle cx="50" cy="52" r="5" fill="${p.sil ? p.k : '#ffe08a'}"/>${p.sil ? '' : '<circle cx="50" cy="52" r="2.2" fill="#fff"/>'}
+    ${eye(p, 46, 40, 2.2)}${eye(p, 54, 40, 2.2)}
+    <path d="M47 36 Q40 22 32 20 M53 36 Q60 22 68 20" stroke="${p.k}" stroke-width="2" fill="none"/>
+    <circle cx="32" cy="20" r="2.4" fill="${p.k}"/><circle cx="68" cy="20" r="2.4" fill="${p.k}"/>`,
+  'crosswalk-choir': (p) => `
+    <rect x="46" y="58" width="8" height="36" rx="2" fill="${p.sil ? p.k : '#4b4f52'}" stroke="${p.k}" stroke-width="2"/>
+    ${[[16, 24], [39, 10], [62, 24], [28, 44], [52, 46]].map(([x, y], i) => `
+      <rect x="${x}" y="${y}" width="24" height="22" rx="5" fill="${p.sil ? p.k : '#2f3a36'}" stroke="${p.k}" ${S}/>
+      ${p.sil ? '' : `<rect x="${x + 3}" y="${y + 3}" width="18" height="16" rx="3" fill="${i % 2 ? p.a : '#1d2522'}"/>
+      <g stroke="${i % 2 ? '#fff' : p.A}" stroke-width="1.8" fill="none"><circle cx="${x + 12}" cy="${y + 7}" r="1.8" fill="${i % 2 ? '#fff' : p.A}"/><path d="M${x + 12} ${y + 9} l-3 7 m3 -7 l3 7 m-3 -5 l-4 2 m4 -2 l4 2"/></g>`}`).join('')}
+    ${eye(p, 36, 56, 2)}${eye(p, 44, 56, 2)}`,
+  rainprint: (p) => `
+    ${p.sil ? '' : `<defs><linearGradient id="slick-${p.u}" x1="0" x2="1"><stop offset="0" stop-color="#6a7fd6"/><stop offset=".35" stop-color="#58c4b3"/><stop offset=".65" stop-color="#e3a6e6"/><stop offset="1" stop-color="#f4d36d"/></linearGradient></defs>`}
+    <ellipse cx="50" cy="80" rx="42" ry="12" fill="${p.sil ? p.k : `url(#slick-${p.u})`}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : '<ellipse cx="38" cy="77" rx="14" ry="3" fill="#fff" opacity=".35"/>'}
+    <path d="M28 78 Q24 50 44 42 Q58 36 60 22 Q62 10 75 13 Q86 17 79 26 Q70 31 70 39 Q68 58 54 74" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<path d="M38 64 Q48 54 60 58 M36 54 Q46 46 56 48" stroke="${p.B}" stroke-width="2.2" fill="none" opacity=".9"/>`}
+    <path d="M66 14 l-5 -7 l7 3 l2 -8 l3 9" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="1.8"/>
+    ${eye(p, 73, 19, 2.6)}${shine(p, 46, 50, 5, 9)}`,
+  railknell: (p) => `
+    <path d="M32 8 L32 46 Q32 62 50 62 Q68 62 68 46 L68 8 L58 8 L58 46 Q58 53 50 53 Q42 53 42 46 L42 8 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${shine(p, 36, 24, 2.5, 12, 0)}${shine(p, 62, 24, 2.5, 12, 0)}
+    <rect x="45" y="60" width="10" height="12" rx="2" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M48 72 L28 95 M50 72 L41 97 M50 72 L59 97 M52 72 L72 95" stroke="${p.k}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    ${p.sil ? '' : `<path d="M26 10 q-7 7 0 14 M74 10 q7 7 0 14 M19 6 q-11 11 0 22 M81 6 q11 11 0 22" stroke="${p.B}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`}
+    ${eye(p, 46, 44, 2.2)}${eye(p, 54, 44, 2.2)}`,
+  rootscript: (p) => `
+    <path d="M22 14 Q50 3 78 14 Q87 50 78 86 Q50 97 22 86 Q13 50 22 14 Z" fill="${p.sil ? p.k : `url(#bark-${p.u})`}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<defs><radialGradient id="bark-${p.u}" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#b48a5c"/><stop offset="1" stop-color="#6e5133"/></radialGradient></defs>
+      <g fill="none" stroke="${p.B}" stroke-width="1.8" opacity=".9"><ellipse cx="50" cy="52" rx="24" ry="30"/><ellipse cx="50" cy="52" rx="16" ry="21"/><ellipse cx="50" cy="52" rx="8" ry="11"/></g>
+      <path d="M30 30 q6 -4 10 2 t10 0 M56 74 q6 4 12 -2" stroke="${p.A}" stroke-width="2.2" fill="none"/>
+      <path d="M70 18 q8 -8 14 -4 q-4 8 -14 4" fill="${p.A}" stroke="${p.k}" stroke-width="1.5"/>`}
+    ${eye(p, 42, 46, 2.8)}${eye(p, 58, 46, 2.8)}
+    <path d="M30 86 l-8 10 M50 92 l0 6 M70 86 l8 10" stroke="${p.k}" stroke-width="2.6" stroke-linecap="round"/>`,
+  windowwake: (p) => `
+    <rect x="12" y="8" width="76" height="84" rx="3" fill="${p.sil ? p.k : `url(#night-${p.u})`}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<defs><linearGradient id="night-${p.u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34466a"/><stop offset="1" stop-color="#1b2438"/></linearGradient></defs>
+      <path d="M50 8 V92 M12 50 H88" stroke="#4c5d7a" stroke-width="2.4"/><path d="M18 14 L42 38 M24 14 L44 34" stroke="#fff" stroke-width="2.5" opacity=".18"/>`}
+    <path d="M28 72 Q24 52 36 44 L30 24 L44 36 L56 36 L70 24 L64 44 Q78 52 72 72 Q60 80 50 76 Q40 80 28 72 Z" fill="${p.sil ? 'none' : 'rgba(200,225,255,.08)'}" stroke="${p.sil ? '#5c4e3a' : p.B}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M70 70 Q92 70 84 48" fill="none" stroke="${p.sil ? '#5c4e3a' : p.B}" stroke-width="3" stroke-linecap="round"/>
+    ${p.sil ? '' : `<circle cx="43" cy="55" r="2.4" fill="${p.B}"/><circle cx="57" cy="55" r="2.4" fill="${p.B}"/><path d="M48 63 l2 2 l2 -2" stroke="${p.B}" stroke-width="1.6" fill="none"/>`}`,
+  curbsprout: (p) => `
+    <path d="M4 94 L40 92 L46 86 L54 92 L96 94" stroke="${p.k}" stroke-width="2.6" fill="none"/>
+    <path d="M50 88 Q48 70 50 58" stroke="${p.sil ? p.k : '#5d8a3a'}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+    ${p.sil ? '' : `<path d="M50 78 q-14 -2 -16 -12 q12 0 16 8 M50 74 q12 -4 16 -14 q-12 2 -16 10" fill="#7aa64a" stroke="${p.k}" stroke-width="1.5"/>`}
+    <g fill="${p.a}" stroke="${p.k}" stroke-width="2">${Array.from({ length: 14 }, (_, i) => { const t = (i / 14) * Math.PI * 2; const x = 50 + Math.cos(t) * 31, y = 36 + Math.sin(t) * 29; const x1 = 50 + Math.cos(t - 0.22) * 22, y1 = 36 + Math.sin(t - 0.22) * 20, x2 = 50 + Math.cos(t + 0.22) * 22, y2 = 36 + Math.sin(t + 0.22) * 20; return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} L${x.toFixed(1)} ${y.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} Z"/>`; }).join('')}</g>
+    <circle cx="50" cy="36" r="22" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <circle cx="50" cy="38" r="14" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2"/>
+    ${eye(p, 45, 35, 2.4)}${eye(p, 55, 35, 2.4)}${blush(p, 41, 41)}${blush(p, 59, 41)}
+    ${p.sil ? '' : `<path d="M46 43 q4 4 8 0" stroke="${p.k}" stroke-width="2" fill="none"/>`}`,
+  'turnstile-hare': (p) => `
+    <ellipse cx="55" cy="68" rx="28" ry="20" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <circle cx="32" cy="53" r="15" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <g stroke="${p.sil ? p.k : '#9aa3ab'}" stroke-width="7" stroke-linecap="round"><path d="M30 40 L21 9"/><path d="M34 40 L45 9"/><path d="M32 40 L32 5" opacity="${p.sil ? 1 : 0.75}"/></g>
+    ${p.sil ? '' : '<g stroke="#d9dee2" stroke-width="2" stroke-linecap="round"><path d="M28 34 L22 13"/><path d="M36 34 L43 13"/></g>'}
+    <circle cx="32" cy="40" r="5.5" fill="${p.sil ? p.k : '#9aa3ab'}" stroke="${p.k}" stroke-width="2"/>
+    <path d="M40 85 l-4 10 M67 85 l6 10" stroke="${p.k}" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="85" cy="62" r="7" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2"/>
+    ${eye(p, 27, 51, 2.8)}${blush(p, 24, 58)}${shine(p, 52, 60, 9, 4, -10)}
+    ${p.sil ? '' : `<path d="M48 70 h22 M48 76 h22" stroke="${p.B}" stroke-width="2.2" stroke-linecap="round"/>`}`,
+  fogloom: (p) => `
+    ${p.sil ? '' : `<ellipse cx="50" cy="88" rx="46" ry="8" fill="#dfeff2" opacity=".85"/><ellipse cx="26" cy="82" rx="22" ry="6" fill="#eef8fa" opacity=".85"/><ellipse cx="76" cy="84" rx="18" ry="5" fill="#eef8fa" opacity=".7"/>`}
+    <path d="M46 86 L44 60 M54 86 L56 60" stroke="${p.k}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M28 56 Q36 34 54 37 Q73 40 71 60 Q60 67 43 65 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M58 40 Q56 22 66 15 Q75 12 75 20" fill="none" stroke="${p.k}" stroke-width="10" stroke-linecap="round"/>
+    <path d="M58 40 Q56 22 66 15 Q75 12 75 20" fill="none" stroke="${p.sil ? p.k : p.A}" stroke-width="6" stroke-linecap="round"/>
+    <path d="M74 17 L95 24 L74 22 Z" fill="${p.sil ? p.k : '#d9b45a'}" stroke="${p.k}" stroke-width="2"/>
+    ${p.sil ? '' : `<circle cx="93" cy="29" r="4" fill="#ffe08a"/><circle cx="93" cy="29" r="9" fill="#ffe08a" opacity=".35"/><path d="M34 54 Q48 45 63 51" stroke="${p.B}" stroke-width="2.2" fill="none"/>`}
+    ${eye(p, 70, 18, 2)}`,
+  hedgewhistle: (p) => `
+    <path d="M24 60 Q22 33 46 29 Q71 27 77 50 Q79 73 52 77 Q29 79 24 60 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : Array.from({ length: 8 }, (_, i) => `<path d="M${30 + i * 6} ${44 + (i % 2) * 11} q6 -8 10 0 q-4 6 -10 0" fill="${shade(p.A, 0.25)}" stroke="${p.k}" stroke-width="1"/>`).join('')}
+    <path d="M75 46 L92 42 L77 53 Z" fill="${p.sil ? p.k : '#e0b44a'}" stroke="${p.k}" stroke-width="2"/>
+    <path d="M24 58 L5 49 L9 67 Z" fill="${p.sil ? p.k : shade(p.A, -0.3)}" stroke="${p.k}" stroke-width="2"/>
+    <path d="M46 77 l-4 15 M58 77 l4 15" stroke="${p.k}" stroke-width="2.6" stroke-linecap="round"/>
+    ${eye(p, 66, 42, 3)}${blush(p, 64, 49)}
+    ${p.sil ? '' : `<path d="M88 30 q4 -4 8 0 M86 22 q6 -6 12 0" stroke="${p.k}" stroke-width="1.6" fill="none"/>`}`,
+  'static-lark': (p) => `
+    <path d="M0 30 Q50 44 100 28" stroke="${p.k}" stroke-width="2" fill="none"/>
+    <path d="M24 58 L35 39 L44 52 L54 33 L62 50 L77 39 L71 63 Q56 76 37 71 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M70 45 L89 39 L77 55" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M25 60 L6 67 L13 55" fill="none" stroke="${p.k}" stroke-width="2.6"/>
+    <path d="M44 71 L42 85 M56 71 L58 85" stroke="${p.k}" stroke-width="2.6" stroke-linecap="round"/>
+    ${p.sil ? '' : `<path d="M29 63 l6 -4 l4 4 l6 -6 l4 4 l8 -6" stroke="${p.B}" stroke-width="2" fill="none"/><path d="M91 52 l5 -3 l-3 5 l5 -1" stroke="#f3d34a" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M14 40 l4 -4 l-1 4 l4 -3" stroke="#f3d34a" stroke-width="2" fill="none"/>`}
+    ${eye(p, 76, 46, 2.4)}`,
+  'midnight-terminus': (p) => `<g transform="translate(9 8) scale(0.82)">
+    <path d="M6 82 Q20 50 40 60 Q60 70 70 44 Q78 22 94 20" stroke="${p.k}" stroke-width="24" fill="none" stroke-linecap="round"/>
+    <path d="M6 82 Q20 50 40 60 Q60 70 70 44 Q78 22 94 20" stroke="${p.sil ? p.k : p.A}" stroke-width="17" fill="none" stroke-linecap="round"/>
+    ${p.sil ? '' : `<path d="M6 82 Q20 50 40 60 Q60 70 70 44 Q78 22 94 20" stroke="#fff" stroke-width="3" fill="none" opacity=".18" transform="translate(-2 -4)"/>`}
+    ${p.sil ? '' : [[13, 71], [23, 59], [35, 59], [47, 64], [59, 62], [67, 51], [74, 37], [82, 27]].map(([x, y]) => `<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" rx="1" fill="${p.B}"/><rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="3" fill="#fff" opacity=".4"/>`).join('')}
+    ${p.sil ? '' : `<circle cx="93" cy="18" r="3.5" fill="#fff6d0"/><circle cx="93" cy="18" r="11" fill="#ffd27a" opacity=".32"/>`}</g>`,
+
+  // ------------------------------------------------------------------ wave 2
+  neonewt: (p) => `
+    ${p.sil ? '' : `<path d="M14 70 Q30 50 50 58 Q70 66 86 44" stroke="${p.A}" stroke-width="20" fill="none" stroke-linecap="round" opacity=".18"/>`}
+    <path d="M14 70 Q30 50 50 58 Q70 66 86 44" stroke="${p.k}" stroke-width="13" fill="none" stroke-linecap="round"/>
+    <path d="M14 70 Q30 50 50 58 Q70 66 86 44" stroke="${p.sil ? p.k : p.A}" stroke-width="8" fill="none" stroke-linecap="round"/>
+    ${p.sil ? '' : `<path d="M14 70 Q30 50 50 58 Q70 66 86 44" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".85"/>`}
+    <path d="M36 60 l-6 16 M58 64 l4 15 M30 58 l-10 -10 M64 60 l8 -12" stroke="${p.k}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="86" cy="42" r="10" fill="${p.sil ? p.k : p.A}" stroke="${p.k}" ${S}/>
+    ${eye(p, 89, 39, 2.6)}
+    ${p.sil ? '' : `<rect x="6" y="14" width="34" height="18" rx="4" fill="#2a1630" stroke="${p.k}" stroke-width="2"/><text x="23" y="27.5" font-size="11" font-family="system-ui,sans-serif" font-weight="800" fill="${p.A}" text-anchor="middle">OPE</text><path d="M23 32 L24 42" stroke="${p.k}" stroke-width="1.5"/>`}`,
+  parcelpine: (p) => `
+    <g stroke="${p.k}" stroke-width="2.2" fill="${p.sil ? p.k : '#d8cfa8'}">${Array.from({ length: 9 }, (_, i) => { const t = Math.PI * (0.95 + i * 0.13); const x = 50 + Math.cos(t) * 40, y = 62 + Math.sin(t) * 38; const x1 = 50 + Math.cos(t - 0.07) * 24, y1 = 62 + Math.sin(t - 0.07) * 22, x2 = 50 + Math.cos(t + 0.07) * 24, y2 = 62 + Math.sin(t + 0.07) * 22; return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} L${x.toFixed(1)} ${y.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} Z"/>`; }).join('')}</g>
+    <path d="M18 80 L22 50 L50 38 L80 50 L84 80 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M22 50 L50 60 L80 50 M50 60 L50 84" stroke="${p.k}" stroke-width="2" fill="none"/>
+    ${p.sil ? '' : `<path d="M36 45 L64 55" stroke="#c9b98a" stroke-width="5" opacity=".9"/><text x="64" y="76" font-size="7" font-family="system-ui,sans-serif" fill="${p.k}" opacity=".6" transform="rotate(-8 64 76)">FRAGILE</text>`}
+    <ellipse cx="22" cy="68" rx="9" ry="8" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    ${eye(p, 19, 66, 2.2)}<circle cx="14" cy="69" r="1.8" fill="${p.k}"/>
+    <path d="M34 84 v8 M68 84 v8" stroke="${p.k}" stroke-width="3" stroke-linecap="round"/>`,
+  plugpup: (p) => `
+    <rect x="30" y="34" width="40" height="52" rx="10" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M26 34 Q50 12 74 34 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <rect x="44" y="12" width="12" height="8" rx="2" fill="${p.sil ? p.k : shade(p.A, -0.25)}" stroke="${p.k}" stroke-width="2"/>
+    <rect x="20" y="52" width="12" height="12" rx="3" fill="${p.a}" stroke="${p.k}" stroke-width="2.2"/>
+    <rect x="68" y="52" width="12" height="12" rx="3" fill="${p.a}" stroke="${p.k}" stroke-width="2.2"/>
+    <circle cx="50" cy="58" r="6" fill="${p.sil ? p.k : '#c7c7c7'}" stroke="${p.k}" stroke-width="2"/>
+    <path d="M30 34 Q22 22 18 30 Q22 40 30 40 M70 34 Q78 22 82 30 Q78 40 70 40" fill="${p.sil ? p.k : shade(p.A, -0.2)}" stroke="${p.k}" stroke-width="2"/>
+    ${eye(p, 43, 44, 2.8)}${eye(p, 57, 44, 2.8)}${blush(p, 38, 51)}${blush(p, 62, 51)}
+    ${p.sil ? '' : `<path d="M47 66 q3 3 6 0" stroke="${p.k}" stroke-width="1.8" fill="none"/><path d="M80 58 q10 -2 14 -10 M80 62 q12 2 16 -4" stroke="#7cc6ec" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="96" cy="46" r="2" fill="#7cc6ec"/>`}
+    ${shine(p, 38, 50, 3, 10, 0)}
+    <rect x="28" y="84" width="44" height="8" rx="2" fill="${p.sil ? p.k : shade(p.A, -0.3)}" stroke="${p.k}" stroke-width="2"/>`,
+  coinkoi: (p) => `
+    ${p.sil ? '' : `<ellipse cx="50" cy="84" rx="40" ry="7" fill="#9cc2cb" opacity=".6"/><path d="M14 84 q8 -4 16 0 M68 86 q8 -4 16 0" stroke="#fff" stroke-width="1.5" fill="none" opacity=".7"/>`}
+    <path d="M14 52 Q36 26 66 40 Q80 46 84 52 Q80 58 66 64 Q36 78 14 52 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M82 52 L98 36 L94 52 L98 68 Z" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    <path d="M44 34 Q50 20 60 30" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2.2"/>
+    ${p.sil ? '' : [[34, 46], [44, 42], [54, 44], [64, 48], [40, 56], [50, 54], [60, 58], [48, 64]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${shade(p.A, 0.25)}" stroke="${shade(p.A, -0.35)}" stroke-width="1.3"/><circle cx="${x - 1.2}" cy="${y - 1.2}" r="1.2" fill="#fff" opacity=".8"/>`).join('')}
+    ${eye(p, 24, 49, 2.6)}
+    ${p.sil ? '' : `<path d="M16 56 q4 2 6 0" stroke="${p.k}" stroke-width="1.6" fill="none"/><path d="M18 46 q-8 -6 -12 -2 M18 58 q-8 6 -12 2" stroke="${p.k}" stroke-width="1.4" fill="none"/>`}`,
+  skimmerling: (p) => `
+    ${p.sil ? '' : `<ellipse cx="50" cy="80" rx="44" ry="9" fill="#bcd8de" opacity=".7"/><g fill="none" stroke="#fff" stroke-width="1.5" opacity=".8"><ellipse cx="18" cy="82" rx="8" ry="2.5"/><ellipse cx="82" cy="82" rx="8" ry="2.5"/><ellipse cx="30" cy="78" rx="5" ry="1.6"/><ellipse cx="70" cy="78" rx="5" ry="1.6"/></g>`}
+    <path d="M40 56 Q24 44 8 54 Q4 66 18 82 M60 56 Q76 44 92 54 Q96 66 82 82 M44 60 Q30 70 30 82 M56 60 Q70 70 70 82" stroke="${p.k}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <ellipse cx="50" cy="56" rx="16" ry="10" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <ellipse cx="50" cy="42" rx="11" ry="9" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<path d="M40 56 q10 6 20 0" stroke="${shade(p.A, -0.3)}" stroke-width="1.4" fill="none"/>`}
+    ${eye(p, 46, 40, 2.4)}${eye(p, 55, 40, 2.4)}${shine(p, 46, 52, 5, 2.5, -8)}
+    <path d="M45 34 Q40 22 34 20 M55 34 Q60 22 66 20" stroke="${p.k}" stroke-width="1.8" fill="none"/>`,
+  'runnel-otter': (p) => `
+    <path d="M74 74 Q94 72 92 54 Q90 66 76 66" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M22 80 Q18 48 40 40 Q62 34 74 52 Q82 70 70 82 Q46 92 22 80 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <ellipse cx="44" cy="64" rx="15" ry="13" fill="${p.sil ? p.k : p.b}"/>
+    <circle cx="38" cy="36" r="17" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <circle cx="25" cy="24" r="5" fill="${p.a}" stroke="${p.k}" stroke-width="2"/><circle cx="51" cy="24" r="5" fill="${p.a}" stroke="${p.k}" stroke-width="2"/>
+    <ellipse cx="38" cy="42" rx="9" ry="6.5" fill="${p.sil ? p.k : p.b}"/>
+    <ellipse cx="38" cy="39" rx="3" ry="2.2" fill="${p.k}"/>
+    ${eye(p, 31, 33, 2.6)}${eye(p, 45, 33, 2.6)}
+    ${p.sil ? '' : `<path d="M30 44 l-10 -2 M30 46 l-10 2 M46 44 l10 -2 M46 46 l10 2" stroke="${p.k}" stroke-width="1" opacity=".7"/><circle cx="44" cy="66" r="6" fill="#d24a3b" stroke="${p.k}" stroke-width="1.6"/><circle cx="44" cy="66" r="3" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="2 1.4"/>`}
+    <path d="M30 84 v7 M58 84 v7" stroke="${p.k}" stroke-width="3" stroke-linecap="round"/>`,
+  mossquito: (p) => `
+    ${p.sil ? '' : `<path d="M30 40 Q12 18 30 14 Q42 18 44 36 Z M70 40 Q88 18 70 14 Q58 18 56 36 Z" fill="#eef6ff" opacity=".85" stroke="${p.k}" stroke-width="1.5"/>`}
+    ${p.sil ? `<path d="M30 40 Q12 18 30 14 Q42 18 44 36 Z M70 40 Q88 18 70 14 Q58 18 56 36 Z" fill="${p.k}"/>` : ''}
+    <path d="M44 56 L30 82 M50 58 L50 88 M56 56 L70 82 M44 54 L22 70 M56 54 L78 70" stroke="${p.k}" stroke-width="2.2" stroke-linecap="round"/>
+    <ellipse cx="50" cy="52" rx="14" ry="13" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<g fill="${shade(p.A, 0.3)}">${[[44, 48], [52, 46], [56, 54], [46, 58], [50, 52]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6"/>`).join('')}</g>`}
+    <circle cx="50" cy="36" r="9" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M50 42 Q50 52 44 60" stroke="${p.sil ? p.k : '#f3f0e3'}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    ${p.sil ? '' : '<circle cx="43" cy="61" r="4" fill="#fff" opacity=".9"/><circle cx="43" cy="61" r="4" fill="none" stroke="#cfc7ad" stroke-width="1" stroke-dasharray="1.5 1.2"/>'}
+    ${eye(p, 46, 34, 2.4)}${eye(p, 54, 34, 2.4)}`,
+  thimbleknight: (p) => `
+    <path d="M70 26 L94 8" stroke="${p.sil ? p.k : '#5d7f3a'}" stroke-width="3" stroke-linecap="round"/>
+    <path d="M30 88 L34 60 Q50 54 66 60 L70 88 Z" fill="${p.sil ? p.k : '#8c6a3c'}" stroke="${p.k}" ${S}/>
+    <ellipse cx="50" cy="48" rx="18" ry="16" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M30 40 Q32 16 50 14 Q68 16 70 40 Z" fill="${p.sil ? p.k : '#c9ccd1'}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<g fill="#9aa0a8">${Array.from({ length: 12 }, (_, i) => `<circle cx="${36 + (i % 6) * 5.6}" cy="${24 + Math.floor(i / 6) * 7}" r="1.4"/>`).join('')}</g>`}
+    <rect x="34" y="38" width="32" height="6" rx="2" fill="${p.sil ? p.k : '#a9adb3'}" stroke="${p.k}" stroke-width="1.8"/>
+    ${eye(p, 44, 52, 2.6)}${eye(p, 56, 52, 2.6)}${blush(p, 40, 58)}${blush(p, 60, 58)}
+    <ellipse cx="22" cy="66" rx="14" ry="17" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<path d="M14 58 Q22 50 30 58 M14 66 Q22 58 30 66" stroke="${shade(p.B, -0.35)}" stroke-width="1.4" fill="none"/>`}
+    ${shine(p, 40, 26, 3, 7, 20)}`,
+  sprinklershrew: (p) => `
+    ${p.sil ? '' : `<g stroke="#7cc6ec" stroke-width="2" stroke-linecap="round" fill="none">${Array.from({ length: 7 }, (_, i) => { const t = -Math.PI * (0.15 + i * 0.12); return `<path d="M82 56 Q${(82 + Math.cos(t) * 14).toFixed(1)} ${(56 + Math.sin(t) * 22).toFixed(1)} ${(82 + Math.cos(t) * 18).toFixed(1)} ${(56 + Math.sin(t) * 10).toFixed(1)}"/>`; }).join('')}</g>`}
+    <path d="M62 66 Q76 66 80 58" stroke="${p.k}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <rect x="76" y="50" width="12" height="10" rx="3" fill="${p.sil ? p.k : '#9aa3ab'}" stroke="${p.k}" stroke-width="2"/>
+    <ellipse cx="46" cy="64" rx="22" ry="17" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M28 58 Q14 58 8 66 Q16 72 28 68" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <circle cx="8" cy="66" r="2.4" fill="${p.k}"/>
+    <circle cx="36" cy="48" r="7" fill="${p.a}" stroke="${p.k}" stroke-width="2.2"/><circle cx="36" cy="48" r="3.5" fill="${p.sil ? p.k : '#ffb7c5'}"/>
+    ${eye(p, 22, 61, 2.4)}${blush(p, 22, 67)}${shine(p, 50, 56, 8, 4, -10)}
+    <path d="M36 80 v8 M56 80 v8" stroke="${p.k}" stroke-width="3" stroke-linecap="round"/>`,
+  ticketbat: (p) => `
+    <path d="M50 44 L8 26 L16 40 L6 50 L20 52 L18 64 L42 56 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M50 44 L92 26 L84 40 L94 50 L80 52 L82 64 L58 56 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<g fill="${p.k}" opacity=".65"><circle cx="22" cy="44" r="1.8"/><circle cx="30" cy="48" r="1.8"/><circle cx="78" cy="44" r="1.8"/><circle cx="70" cy="48" r="1.8"/></g><path d="M14 38 L40 48 M86 38 L60 48" stroke="${shade(p.A, -0.35)}" stroke-width="1" stroke-dasharray="3 2"/>`}
+    <rect x="38" y="36" width="24" height="30" rx="6" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    <path d="M40 38 L36 26 L46 36 M60 38 L64 26 L54 36" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2"/>
+    ${p.sil ? '' : `<text x="50" y="62" font-size="6" font-family="system-ui,sans-serif" font-weight="700" fill="${p.k}" text-anchor="middle" opacity=".7">ADMIT 1</text><path d="M46 52 l2 2 l2 -2 l2 2" stroke="${p.k}" stroke-width="1.3" fill="none"/>`}
+    ${eye(p, 45, 46, 2.6)}${eye(p, 55, 46, 2.6)}`,
+  shelterback: (p) => `
+    <ellipse cx="50" cy="74" rx="36" ry="14" fill="${p.sil ? p.k : '#6f8a5a'}" stroke="${p.k}" ${S}/>
+    <path d="M18 70 L18 30 L84 30 L84 70" fill="${p.sil ? p.k : 'rgba(200,230,250,.55)'}" stroke="${p.k}" ${S}/>
+    <path d="M12 30 Q50 14 90 30 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<rect x="56" y="36" width="22" height="26" rx="2" fill="#fffaf0" stroke="${p.k}" stroke-width="1.6"/><g stroke="${p.k}" stroke-width="1" opacity=".55"><path d="M59 42 h16 M59 46 h12 M59 50 h16 M59 54 h10 M59 58 h14"/></g><path d="M22 36 L34 60" stroke="#fff" stroke-width="2.5" opacity=".5"/><circle cx="51" cy="22" r="5" fill="${p.B}" stroke="${p.k}" stroke-width="1.6"/><text x="51" y="24.5" font-size="6" font-weight="800" font-family="system-ui,sans-serif" text-anchor="middle" fill="${p.k}">B</text>`}
+    <ellipse cx="12" cy="68" rx="9" ry="8" fill="${p.sil ? p.k : '#8ea873'}" stroke="${p.k}" ${S}/>
+    ${eye(p, 9, 66, 2.2)}
+    <path d="M26 84 v8 M46 86 v7 M66 84 v8" stroke="${p.k}" stroke-width="4" stroke-linecap="round"/>`,
+  gapgecko: (p) => `
+    ${p.sil ? '' : `<rect x="0" y="78" width="100" height="10" fill="#f2d24a" opacity=".9"/><path d="M0 78 H100" stroke="${p.k}" stroke-width="2"/><g fill="${p.k}" opacity=".5">${Array.from({ length: 10 }, (_, i) => `<rect x="${i * 10 + 2}" y="81" width="6" height="4" rx="1"/>`).join('')}</g>`}
+    <path d="M74 60 Q92 64 94 48 Q96 36 86 34" stroke="${p.k}" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M74 60 Q92 64 94 48 Q96 36 86 34" stroke="${p.sil ? p.k : p.A}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M30 60 Q50 48 76 60 Q60 72 30 66 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M38 64 L28 78 M48 66 L46 78 M62 64 L68 78 M70 62 L82 76" stroke="${p.k}" stroke-width="3" stroke-linecap="round"/>
+    <g fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="1.4"><circle cx="27" cy="78" r="2.6"/><circle cx="45" cy="78" r="2.6"/><circle cx="69" cy="78" r="2.6"/><circle cx="83" cy="76" r="2.6"/></g>
+    <ellipse cx="22" cy="58" rx="14" ry="10" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<g fill="${shade(p.A, -0.25)}"><circle cx="46" cy="58" r="2"/><circle cx="56" cy="56" r="2"/><circle cx="64" cy="60" r="2"/></g>`}
+    ${eye(p, 18, 54, 3.4)}${eye(p, 28, 53, 3.4)}
+    ${p.sil ? '' : `<path d="M12 62 q6 3 12 0" stroke="${p.k}" stroke-width="1.6" fill="none"/>`}`,
 };
 
-export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string } = {}): string {
+/** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */
+const VARIANT_SHIFT = 150;
+
+export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean } = {}): string {
   const sp = SPECIES_BY_ID[id];
   const sil = !!opts.silhouette;
   const draw = ART[id];
-  const [a, b] = sp?.colors ?? ['#999', '#ddd'];
-  const label = sil ? 'Unknown Fieldmark silhouette' : sp?.name ?? 'Fieldmark';
-  const body = draw ? draw(a, b, INK, sil) : '';
-  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${opts.size ?? 96}" height="${opts.size ?? 96}" role="img" aria-label="${label}"><g ${sil ? 'opacity="0.85"' : ''}>${body}</g></svg>`;
+  const [A, B] = sp?.colors ?? ['#999999', '#dddddd'];
+  const u = 'c' + (++uidSeq).toString(36);
+  const p: P = { a: sil ? INK : `url(#ga-${u})`, b: sil ? INK : `url(#gb-${u})`, A, B, k: INK, sil, u };
+  const label = sil ? 'Unknown Lingerling silhouette' : (opts.variant ? 'Gleaming ' : '') + (sp?.name ?? 'Lingerling');
+  const defs = sil ? '' : `<defs>
+    <radialGradient id="ga-${u}" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="${shade(A, 0.45)}"/><stop offset=".55" stop-color="${A}"/><stop offset="1" stop-color="${shade(A, -0.28)}"/></radialGradient>
+    <radialGradient id="gb-${u}" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="${B}"/><stop offset="1" stop-color="${shade(B, -0.18)}"/></radialGradient>
+    ${opts.variant ? `<filter id="gv-${u}"><feColorMatrix type="hueRotate" values="${VARIANT_SHIFT}"/></filter>` : ''}
+  </defs>`;
+  const ground = opts.shadow === false ? '' : `<ellipse cx="50" cy="95" rx="30" ry="3.6" fill="${INK}" opacity="${sil ? 0.12 : 0.18}"/>`;
+  const sparkles = opts.variant && !sil ? `<g fill="#fff6c2" stroke="#e0b53a" stroke-width=".8">${[[14, 14, 4], [86, 22, 3], [80, 80, 3.5], [10, 62, 2.6]].map(([x, y, r]) => `<path d="M${x} ${y - r * 2} L${x + r * 0.5} ${y - r * 0.5} L${x + r * 2} ${y} L${x + r * 0.5} ${y + r * 0.5} L${x} ${y + r * 2} L${x - r * 0.5} ${y + r * 0.5} L${x - r * 2} ${y} L${x - r * 0.5} ${y - r * 0.5} Z"/>`).join('')}</g>` : '';
+  const body = draw ? draw(p) : '';
+  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${opts.size ?? 96}" height="${opts.size ?? 96}" role="img" aria-label="${label}">${defs}${ground}<g ${sil ? 'opacity="0.85"' : ''} ${opts.variant && !sil ? `filter="url(#gv-${u})"` : ''}>${body}</g>${sparkles}</svg>`;
 }
+
+/** Data URL for drawing a portrait onto the map canvas. */
+export function creatureDataUrl(id: string, silhouette = false): string {
+  const svg = creatureSvg(id, { silhouette, size: 64, shadow: false }).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+export const ART_IDS = Object.keys(ART);

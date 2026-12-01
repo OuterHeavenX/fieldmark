@@ -12,7 +12,7 @@ export interface PlayerAbility {
 
 export const ABILITIES: Record<AbilityId, PlayerAbility> = {
   probe: { id: 'probe', name: 'Probe', cost: 0, text: 'Controlled Flux damage (12 + 4×Power). +1 Focus. The first Probe reveals a behavior note.' },
-  brace: { id: 'brace', name: 'Brace', cost: 0, text: 'Reduce the next hit by 50% + 8% per Resolve. +2 Focus. Bracing a released charge leaves the Fieldmark Exposed.' },
+  brace: { id: 'brace', name: 'Brace', cost: 0, text: 'Reduce the next hit by 50% + 8% per Resolve. +2 Focus. Bracing a released charge leaves the Lingerling Exposed.' },
   attune: { id: 'attune', name: 'Attune', cost: 2, text: 'Spend 2 Focus: +1 Steady (max 3, +10% capture each) and ease Flux down a little.' },
   bind: { id: 'bind', name: 'Bind', cost: 0, text: 'Attempt capture. Best inside the capture band (Flux at or below 50%).' },
   'focused-strike': { id: 'focused-strike', name: 'Focused Strike', cost: 2, text: 'Spend 2 Focus: heavy Flux damage (20 + 6×Power) that ignores Flicker.', unlock: { attr: 'power', level: 2 } },

@@ -11,11 +11,26 @@ export interface Intent {
   label: string;
 }
 
+/** Generic, data-driven companion effects (used by newer species). */
+export interface CompanionEffects {
+  focus?: number;      // restore Focus
+  heal?: number;       // restore fraction of max HP
+  steady?: number;     // free Steady stacks
+  bind?: number;       // bonus to a Bind this turn
+  trim?: number;       // reduce Flux by fraction of max (never below the 8% floor)
+  shield?: number;     // flat shield points
+  decoy?: boolean;     // absorb the next hit
+  lull?: boolean;      // Lingerling skips its next action
+  jolt?: boolean;      // halve the next attack
+  forecast?: number;   // see further ahead for N turns
+}
+
 export interface CompanionAbility {
   id: string;
   name: string;
   text: string;
   cooldown: number;
+  effects?: CompanionEffects;
 }
 
 export interface Species {
@@ -55,7 +70,7 @@ export const SPECIES: Species[] = [
     behavior: 'Counts down, then releases a bright chord. Brace on the downbeat.',
     phases: ['day', 'dawn', 'dusk'], maxFlux: 70,
     pattern: [S('strike', 5, 'Blink'), S('charge', 0, 'Counting down…'), S('release', 12, 'Full chord'), S('surge', 10, 'Reset signal')],
-    companion: { id: 'walk-signal', name: 'Walk Signal', text: 'Interrupts a charging move. The Fieldmark is left Spent and Exposed.', cooldown: 4 },
+    companion: { id: 'walk-signal', name: 'Walk Signal', text: 'Interrupts a charging move. The Lingerling is left Spent and Exposed.', cooldown: 4 },
     colors: ['#59c3a8', '#e9fff8'],
   },
   {
@@ -127,7 +142,7 @@ export const SPECIES: Species[] = [
     behavior: 'Drains Focus through the fog, then dives. Saves its strength for one big strike.',
     phases: ['night', 'dusk'], maxFlux: 100,
     pattern: [S('drain', 2, 'Fog settles'), S('strike', 8, 'Beak'), S('charge', 0, 'Rising…'), S('release', 16, 'Dive')],
-    companion: { id: 'lull', name: 'Lull', text: 'The Fieldmark skips its next action.', cooldown: 5 },
+    companion: { id: 'lull', name: 'Lull', text: 'The Lingerling skips its next action.', cooldown: 5 },
     colors: ['#8fa4a8', '#eefcff'],
   },
   {
@@ -147,7 +162,7 @@ export const SPECIES: Species[] = [
     behavior: 'Crackles your Focus away and zaps. Brace to keep Focus flowing.',
     phases: ['dawn', 'day', 'dusk', 'night'], maxFlux: 70,
     pattern: [S('drain', 1, 'Crackle'), S('strike', 7, 'Zap'), S('strike', 5, 'Spark hop')],
-    companion: { id: 'jolt', name: 'Jolt', text: 'Halves the damage of the Fieldmark’s next attack.', cooldown: 3 },
+    companion: { id: 'jolt', name: 'Jolt', text: 'Halves the damage of the Lingerling’s next attack.', cooldown: 3 },
     colors: ['#8a6fd1', '#efe8ff'],
   },
   {
@@ -164,6 +179,127 @@ export const SPECIES: Species[] = [
     companion: { id: 'last-call', name: 'Last Call', text: '+2 Focus and +20% to your next Bind this turn.', cooldown: 5 },
     colors: ['#3b4a7a', '#ffd27a'],
   },
+  // ---------------------------------------------------------------- Wave 2 (Lingerlings 13–24)
+  {
+    id: 'neonewt', name: 'Neonewt', habitat: 'urban', tier: 2,
+    blurb: 'A newt bent from buzzing neon tube. It spells half a word, then forgets which one.',
+    timeClue: 'Shopfronts and late diners, after dark.',
+    behavior: 'Flickers its sign on and off, then zaps. Probe while it is lit.',
+    phases: ['dusk', 'night'], maxFlux: 75,
+    pattern: [S('strike', 5, 'Buzz'), S('flicker', 0, 'Sign goes dark'), S('strike', 8, 'Neon lash'), S('surge', 10, 'Re-lights')],
+    companion: { id: 'flicker-sign', name: 'Flicker Sign', text: 'See three moves ahead for two turns, and +1 Focus.', cooldown: 3, effects: { forecast: 2, focus: 1 } },
+    colors: ['#ff4fa3', '#ffe0f0'],
+  },
+  {
+    id: 'parcelpine', name: 'Parcelpine', habitat: 'urban', tier: 1,
+    blurb: 'A cardboard porcupine bristling with packing-tape quills. It was delivered to the wrong address and stayed.',
+    timeClue: 'Doorsteps and lobbies, daytime.',
+    behavior: 'Curls up to refill, then rolls into you. Slow and readable.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 70,
+    pattern: [S('strike', 5, 'Quill prick'), S('surge', 12, 'Curls up'), S('charge', 0, 'Winding up…'), S('release', 11, 'Box roll')],
+    companion: { id: 'taped-up', name: 'Taped Up', text: 'Gain an 8-point shield and +1 Steady.', cooldown: 4, effects: { shield: 8, steady: 1 } },
+    colors: ['#c79a5b', '#f7e3c2'],
+  },
+  {
+    id: 'plugpup', name: 'Plugpup', habitat: 'urban', tier: 1,
+    blurb: 'A fire-hydrant puppy with a bolt for a nose. On hot days it sprays everyone who passes.',
+    timeClue: 'Curbs and corners, warm afternoons.',
+    behavior: 'Yaps, sprays, wags. Its sprays drain a little Focus.',
+    phases: ['day', 'dusk'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Yap'), S('drain', 1, 'Spray'), S('strike', 6, 'Pounce')],
+    companion: { id: 'spray-down', name: 'Spray Down', text: 'Trims 8% Flux and +1 Focus.', cooldown: 3, effects: { trim: 0.08, focus: 1 } },
+    colors: ['#e2483d', '#ffe1d6'],
+  },
+  {
+    id: 'coinkoi', name: 'Coinkoi', habitat: 'water', tier: 2,
+    blurb: 'A koi scaled with wishing-well coins. Every coin is a wish someone forgot they made.',
+    timeClue: 'Fountains and ponds, any hour.',
+    behavior: 'Glints to blind you, then splashes. Refills from the wishes around it.',
+    phases: ['dawn', 'day', 'dusk', 'night'], maxFlux: 80,
+    pattern: [S('drain', 1, 'Coin glint'), S('strike', 6, 'Fin slap'), S('surge', 12, 'Makes a wish')],
+    companion: { id: 'wishing-toss', name: 'Wishing Toss', text: '+18% to a Bind this turn.', cooldown: 4, effects: { bind: 0.18 } },
+    colors: ['#e9a63a', '#fff4cf'],
+  },
+  {
+    id: 'skimmerling', name: 'Skimmerling', habitat: 'water', tier: 1,
+    blurb: 'A water strider built from skipping stones. It counts its own bounces under its breath.',
+    timeClue: 'Calm water and puddles, mornings.',
+    behavior: 'Skips out of reach, then darts back. Probe between the skips.',
+    phases: ['dawn', 'day'], maxFlux: 55,
+    pattern: [S('flicker', 0, 'Skips away'), S('strike', 5, 'Dart'), S('strike', 5, 'Dart again')],
+    companion: { id: 'skip-stone', name: 'Skip Stone', text: 'The Lingerling skips its next action.', cooldown: 6, effects: { lull: true } },
+    colors: ['#7f97a3', '#e8f2f5'],
+  },
+  {
+    id: 'runnel-otter', name: 'Runnel Otter', habitat: 'water', tier: 2,
+    blurb: 'An otter that lives in storm drains and gutters, polishing bottle caps it finds there.',
+    timeClue: 'Drains and channels, best after dark.',
+    behavior: 'Tumbles in, drags your Focus under, then charges a big splash. Brace the splash.',
+    phases: ['dusk', 'night', 'dawn'], maxFlux: 85,
+    pattern: [S('strike', 6, 'Tumble'), S('drain', 2, 'Undertow'), S('charge', 0, 'Building a wave…'), S('release', 13, 'Gutter splash')],
+    companion: { id: 'rinse', name: 'Rinse', text: 'Restores 20% HP and +1 Focus.', cooldown: 4, effects: { heal: 0.2, focus: 1 } },
+    colors: ['#5f7f9e', '#d8eaf7'],
+  },
+  {
+    id: 'mossquito', name: 'Mossquito', habitat: 'green', tier: 1,
+    blurb: 'A mosquito of soft moss with a dandelion-fluff proboscis. It only drinks morning dew.',
+    timeClue: 'Shady lawns and damp walls, dawn and dusk.',
+    behavior: 'Sips your Focus, then hovers out of reach.',
+    phases: ['dawn', 'dusk'], maxFlux: 50,
+    pattern: [S('drain', 1, 'Sip'), S('flicker', 0, 'Hovers off'), S('strike', 5, 'Prick')],
+    companion: { id: 'sap', name: 'Sap', text: 'Trims 10% Flux and restores 10% HP.', cooldown: 3, effects: { trim: 0.1, heal: 0.1 } },
+    colors: ['#6f9b3d', '#e2f2c4'],
+  },
+  {
+    id: 'thimbleknight', name: 'Thimbleknight', habitat: 'green', tier: 2,
+    blurb: 'An acorn-cap knight with a thimble helm and a pine-needle lance. It guards one particular flowerbed.',
+    timeClue: 'Gardens and allotments, by day.',
+    behavior: 'Raises its acorn shield, then charges with its lance. Brace the charge.',
+    phases: ['dawn', 'day'], maxFlux: 85,
+    pattern: [S('surge', 10, 'Raises shield'), S('strike', 6, 'Needle jab'), S('charge', 0, 'Lowers lance…'), S('release', 14, 'Lance charge')],
+    companion: { id: 'thimble-guard', name: 'Thimble Guard', text: 'Gain a 14-point shield.', cooldown: 4, effects: { shield: 14 } },
+    colors: ['#a0703c', '#f3e0c0'],
+  },
+  {
+    id: 'sprinklershrew', name: 'Sprinklershrew', habitat: 'green', tier: 1,
+    blurb: 'A shrew with a lawn sprinkler for a tail. It spins when it is happy, which is always.',
+    timeClue: 'Lawns and parks, early morning.',
+    behavior: 'Spins and spritzes in quick bursts.',
+    phases: ['dawn', 'day'], maxFlux: 55,
+    pattern: [S('strike', 4, 'Spritz'), S('strike', 4, 'Spritz'), S('surge', 10, 'Spin')],
+    companion: { id: 'mist-cycle', name: 'Mist Cycle', text: '+2 Focus and halves the next attack.', cooldown: 4, effects: { focus: 2, jolt: true } },
+    colors: ['#4aa6a0', '#d9f6f2'],
+  },
+  {
+    id: 'ticketbat', name: 'Ticketbat', habitat: 'transit', tier: 2,
+    blurb: 'A bat folded from an old paper ticket, still punched for a stop that no longer exists.',
+    timeClue: 'Station roofs and underpasses, at night.',
+    behavior: 'Swoops, punches holes in your Focus, and hides in the rafters.',
+    phases: ['dusk', 'night'], maxFlux: 70,
+    pattern: [S('flicker', 0, 'Into the rafters'), S('drain', 2, 'Hole punch'), S('strike', 7, 'Swoop')],
+    companion: { id: 'punch-card', name: 'Punch Card', text: 'See three moves ahead for two turns, and +8% to a Bind this turn.', cooldown: 3, effects: { forecast: 2, bind: 0.08 } },
+    colors: ['#d8c8a0', '#fffaf0'],
+  },
+  {
+    id: 'shelterback', name: 'Shelterback', habitat: 'transit', tier: 2,
+    blurb: 'A tortoise wearing a bus shelter as a shell, timetable and all. It is always running late.',
+    timeClue: 'Bus stops and tram stops, all day.',
+    behavior: 'Slow, sturdy, and hard to move. Refills often; Attune to wear it down.',
+    phases: ['dawn', 'day', 'dusk', 'night'], maxFlux: 110,
+    pattern: [S('surge', 12, 'Retreats into shell'), S('strike', 7, 'Shell bump'), S('strike', 6, 'Timetable slap')],
+    companion: { id: 'shelter', name: 'Shelter', text: 'Halves the next attack and gives a 6-point shield.', cooldown: 3, effects: { jolt: true, shield: 6 } },
+    colors: ['#5c8fb3', '#e3f0f8'],
+  },
+  {
+    id: 'gapgecko', name: 'Gapgecko', habitat: 'transit', tier: 1,
+    blurb: 'A gecko that clings to platform edges, minding the gap so you do not have to.',
+    timeClue: 'Platform edges, rush hour.',
+    behavior: 'Darts in, clings, and darts in again. Quick but light.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 55,
+    pattern: [S('strike', 4, 'Dart'), S('flicker', 0, 'Clings to the edge'), S('strike', 6, 'Tail flick')],
+    companion: { id: 'mind-the-gap', name: 'Mind the Gap', text: 'Creates a decoy that absorbs one hit.', cooldown: 5, effects: { decoy: true } },
+    colors: ['#f2c330', '#fff6cc'],
+  },
 ];
 
 export const SPECIES_BY_ID: Record<string, Species> = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
@@ -174,22 +310,45 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'crosswalk-choir', w: { dawn: 3, day: 5, dusk: 3, night: 1 } },
     { id: 'porchlight-moth', w: { dawn: 1, day: 1, dusk: 5, night: 5 } },
     { id: 'windowwake', w: { dawn: 0, day: 0, dusk: 2, night: 4 } },
+    { id: 'neonewt', w: { dawn: 0, day: 0, dusk: 3, night: 5 } },
+    { id: 'parcelpine', w: { dawn: 3, day: 5, dusk: 2, night: 0 } },
+    { id: 'plugpup', w: { dawn: 1, day: 5, dusk: 3, night: 0 } },
   ],
   water: [
     { id: 'rainprint', w: { dawn: 4, day: 4, dusk: 4, night: 5 } },
     { id: 'fogloom', w: { dawn: 0, day: 0, dusk: 1, night: 3 } },
+    { id: 'coinkoi', w: { dawn: 3, day: 3, dusk: 3, night: 3 } },
+    { id: 'skimmerling', w: { dawn: 5, day: 4, dusk: 1, night: 0 } },
+    { id: 'runnel-otter', w: { dawn: 2, day: 1, dusk: 4, night: 4 } },
   ],
   green: [
     { id: 'rootscript', w: { dawn: 4, day: 5, dusk: 2, night: 1 } },
     { id: 'hedgewhistle', w: { dawn: 5, day: 3, dusk: 1, night: 0 } },
     { id: 'curbsprout', w: { dawn: 3, day: 4, dusk: 1, night: 1 } },
+    { id: 'mossquito', w: { dawn: 5, day: 1, dusk: 4, night: 1 } },
+    { id: 'thimbleknight', w: { dawn: 3, day: 4, dusk: 1, night: 0 } },
+    { id: 'sprinklershrew', w: { dawn: 5, day: 3, dusk: 0, night: 0 } },
   ],
   transit: [
     { id: 'railknell', w: { dawn: 3, day: 3, dusk: 4, night: 3 } },
     { id: 'turnstile-hare', w: { dawn: 3, day: 4, dusk: 3, night: 1 } },
     { id: 'static-lark', w: { dawn: 2, day: 2, dusk: 2, night: 2 } },
+    { id: 'ticketbat', w: { dawn: 0, day: 0, dusk: 3, night: 5 } },
+    { id: 'shelterback', w: { dawn: 3, day: 3, dusk: 3, night: 2 } },
+    { id: 'gapgecko', w: { dawn: 3, day: 5, dusk: 3, night: 0 } },
   ],
 };
+
+/** Species that survey can call in when no habitat is mapped (keeps variety in neutral areas). */
+export const NEUTRAL_SURVEY_EXTRA: { id: string; w: Record<Phase, number> }[] = [
+  { id: 'parcelpine', w: { dawn: 2, day: 3, dusk: 2, night: 0 } },
+  { id: 'plugpup', w: { dawn: 1, day: 3, dusk: 2, night: 0 } },
+  { id: 'neonewt', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
+  { id: 'mossquito', w: { dawn: 3, day: 1, dusk: 2, night: 1 } },
+  { id: 'gapgecko', w: { dawn: 2, day: 3, dusk: 2, night: 0 } },
+  { id: 'skimmerling', w: { dawn: 2, day: 2, dusk: 0, night: 0 } },
+  { id: 'ticketbat', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
+];
 
 export const HABITAT_LABEL: Record<Habitat, string> = {
   urban: 'Urban', water: 'Water', green: 'Green', transit: 'Transit', neutral: 'Neutral',
