@@ -99,6 +99,7 @@ try {
     check('mid-battle reload resumes the exact encounter', after && after.turn === mid.turn && after.flux === mid.flux && after.key === mid.key);
 
     const fin = await playUI(page);
+    check('a Bind used a Field Jar', fin.jars < 5, `jars left ${fin.jars}`);
     check('first capture achieved', fin.outcome === 'captured', `${fin.turn} turns, ${Math.round((Date.now() - battleStart) / 1000)} s automated`);
     await page.waitForSelector('#modal .panel');
     const res = await page.textContent('#modal .panel');
@@ -115,13 +116,13 @@ try {
     await page.click('#tab-guide');
     await page.waitForSelector('.entry');
     const gtxt = await page.textContent('#v-guide');
-    check('Field Guide shows totals and the new entry', /1<\/b>\/24/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
+    check('Field Guide shows totals and the new entry', /1<\/b>\/30/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
     await page.screenshot({ path: OUT + '06-field-guide.png' });
     await page.click('[data-act="gfilter-s"][data-v="unknown"]');
-    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 23);
+    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 29);
     await page.click('[data-act="gfilter-s"][data-v="all"]');
     await page.click('[data-act="gfilter-h"][data-v="water"]');
-    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 5);
+    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 6);
     await page.click('[data-act="gfilter-h"][data-v="all"]');
     await page.click('[data-act="entry"][data-id="porchlight-moth"]');
     await page.waitForSelector('#modal .panel');
@@ -139,8 +140,13 @@ try {
     // next encounter using the companion ability
     const nb = await page.evaluate(() => window.__fm.signals.find((s) => s.kind !== 'chapter' && s.playable)?.id);
     await page.evaluate((id) => window.__fm.select(id), nb);
+    const apBefore = await page.evaluate(() => window.__fm.p.ap);
     await page.click('#sigDetail [data-act="begin"]');
     await page.waitForSelector('#v-battle [data-act="comp"]');
+    const apAfter = await page.evaluate(() => window.__fm.p.ap);
+    check('starting a normal encounter spends AP', apAfter < apBefore, `${apBefore} → ${apAfter}`);
+    check('top bar shows AP and Field Jars', /⚡/.test(await page.textContent('#kitPill')) && /🫙/.test(await page.textContent('#kitPill')));
+    check('Disperse is offered for ordinary signals', !!(await page.$('#v-battle [data-act="act"][data-id="disperse"]')));
     await page.screenshot({ path: OUT + '08-battle-companion.png' });
     const before2 = await battleState(page);
     await page.click('#v-battle [data-act="comp"]');

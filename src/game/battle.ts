@@ -66,7 +66,10 @@ export interface BattleState {
   revealed: boolean;
   log: string[];
   stats: BattleStats;
-  outcome: null | 'captured' | 'defeated' | 'fled';
+  outcome: null | 'captured' | 'defeated' | 'fled' | 'dispersed' | 'escaped';
+  /** Capture devices carried into this encounter (written back to the profile on resolve). */
+  jars?: number;
+  gilded?: number;
   nonce: number;
   player: PlayerSnapshot;
 }
@@ -77,10 +80,11 @@ export function playerMaxHp(p: PlayerSnapshot): number { return 30 + 6 * p.resol
 export function playerMaxFocus(p: PlayerSnapshot): number { return 6 + Math.floor(p.perception / 2); }
 export function probeDamage(p: PlayerSnapshot): number { return 12 + 4 * p.power + (p.level - 1); }
 export function braceReduction(p: PlayerSnapshot): number { return Math.min(0.9, 0.5 + 0.08 * p.resolve); }
-const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15];
+const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15, 0.22];
+export const GILDED_BONUS = 0.15;
 
 export function createBattle(opts: {
-  key: string; speciesId: string; difficulty: 1 | 2 | 3; guided?: boolean; lead?: string | null; variant?: boolean;
+  key: string; speciesId: string; difficulty: 1 | 2 | 3; guided?: boolean; lead?: string | null; variant?: boolean; jars?: number; gilded?: number;
   player: PlayerSnapshot; companions: string[]; nonce: number; hp?: number;
 }): BattleState {
   const sp = SPECIES_BY_ID[opts.speciesId];
@@ -95,7 +99,7 @@ export function createBattle(opts: {
     jolt: false, lull: false, interrupt: false, tollCharged: false, readAhead: 0, bindBonus: [], failedBinds: 0,
     cooldowns: {}, companionUsedTurn: 0, companions: opts.companions.filter((c) => SPECIES_BY_ID[c]).slice(0, 2),
     revealed: false, log: [opts.variant ? `A Gleaming ${sp.name} shimmers into view!` : `A ${sp.name} resolves out of the air.`], stats: { braces: 0, bracedReleases: 0, attunes: 0, companionUses: 0, probes: 0 },
-    outcome: null, nonce: opts.nonce, player: { ...opts.player, unlocked: [...opts.player.unlocked] },
+    outcome: null, jars: opts.jars ?? 99, gilded: opts.gilded ?? 0, nonce: opts.nonce, player: { ...opts.player, unlocked: [...opts.player.unlocked] },
   };
 }
 
@@ -139,6 +143,10 @@ export function canUse(b: BattleState, id: AbilityId): { ok: boolean; why?: stri
   if (a.unlock && !b.player.unlocked.includes(id)) return { ok: false, why: 'Locked' };
   if (b.focus < a.cost) return { ok: false, why: `Needs ${a.cost} Focus` };
   if (id === 'attune' && b.steady >= 3) return { ok: false, why: 'Steady is maxed' };
+  if (id === 'bind' && (b.jars ?? 0) < 1) return { ok: false, why: 'Out of Field Jars' };
+  if (id === 'bind-gilded' && (b.gilded ?? 0) < 1) return { ok: false, why: 'No Gilded Jars' };
+  if (id === 'disperse' && b.lead) return { ok: false, why: 'Chapter signals must be bound' };
+  if (id === 'disperse' && !inBand(b)) return { ok: false, why: 'Bring it into the capture band first' };
   return { ok: true };
 }
 
@@ -270,8 +278,16 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
       b.bindBonus.push({ label: 'Read Timing', value: 0.15, turns: 2 });
       pushLog(b, 'You read its timing.');
       break;
+    case 'disperse':
+      b.outcome = 'dispersed';
+      pushLog(b, `You release the ${sp.name}. It leaves a little Residue behind.`);
+      ev.push({ type: 'info', text: 'Dispersed' });
+      return { state: b, events: ev };
+    case 'bind-gilded':
     case 'bind': {
-      const odds = captureOdds(b).p;
+      const gilded = id === 'bind-gilded';
+      if (gilded) b.gilded = (b.gilded ?? 0) - 1; else b.jars = (b.jars ?? 0) - 1;
+      const odds = Math.min(0.95, captureOdds(b).p + (gilded ? GILDED_BONUS : 0));
       const roll = hashFloat(b.key, 'bind', b.nonce, b.turn, b.failedBinds);
       b.nonce++;
       if (roll < odds) {
@@ -297,6 +313,12 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
   if (b.readAhead > 0) b.readAhead--;
   for (const k of Object.keys(b.cooldowns)) if (b.cooldowns[k] > 0) b.cooldowns[k]--;
   b.turn++;
+  const esc = sp.escapeAfter;
+  if (b.hp > 0 && esc && b.turn > esc) {
+    b.outcome = 'escaped';
+    pushLog(b, `The ${sp.name} slips away — the signal is gone.`);
+  }
+  if (turnsLeft(b) === 3) pushLog(b, `The ${sp.name} is starting to fade (3 turns left).`);
   if (b.hp <= 0) {
     b.hp = 0;
     b.outcome = 'defeated';
@@ -364,6 +386,12 @@ function enemyTurn(b: BattleState, ev: BattleEvent[], holdFast: boolean) {
     case 'flicker': b.flicker = true; pushLog(b, `${it.label}. Probes will graze it next turn.`); break;
   }
   advance();
+}
+
+/** Turns before a Rare/Mythic Lingerling escapes (null if it never does). */
+export function turnsLeft(b: BattleState): number | null {
+  const e = species(b).escapeAfter;
+  return e ? Math.max(0, e - b.turn + 1) : null;
 }
 
 export function flee(prev: BattleState): BattleState {

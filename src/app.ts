@@ -3,10 +3,10 @@ import { creatureDataUrl, creatureSvg } from './art/creatures';
 import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
-import { HABITAT_LABEL, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
+import { HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
 import {
   act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
-  useCompanion, type BattleEvent, type BattleState,
+  useCompanion, turnsLeft, type BattleEvent, type BattleState,
 } from './game/battle';
 import { ASSIGNMENTS, onEquip, onSurvey, resolveBattle, stepInfo, type BattleResult } from './game/chapter';
 import { buildSignals, makeSurvey, type Signal } from './game/encounters';
@@ -15,6 +15,7 @@ import {
   xpToNext, type Mode, type Profile, MAX_ATTR,
 } from './game/profile';
 import { CellTracker } from './geo/cellTracker';
+import { apMax, craft, currentAp, dailyRestock, encounterCost, GILDED_COST, JAR_COST, msToNextAp, spendAp, DAILY_JARS } from './game/economy';
 import { LocationController, POOR_ACCURACY_M, UNUSABLE_ACCURACY_M } from './geo/location';
 import { demoLatLon, demoSource } from './map/demo';
 import { classifyCell } from './map/habitat';
@@ -108,6 +109,7 @@ export class App {
     this.root.innerHTML = `
       <header class="topbar">
         <span class="badge" id="modeBadge">—</span>
+        <button class="kit" id="kitPill" data-act="tab" data-v="researcher" aria-label="Action Points and Field Jars"></button>
         <button class="goal" id="goalPill" data-act="goal"><small>Chapter 1 · The Quiet Signal</small><span id="goalText">…</span></button>
         <button class="iconbtn" data-act="mute" id="muteBtn" aria-label="Mute sound">🔊</button>
       </header>
@@ -182,8 +184,14 @@ export class App {
     if (mode === 'demo') this.setDemoPos();
     else { this.locMessage = ''; this.loc.start(); }
     this.renderAll();
+    this.restock();
     if (this.p.battle) this.setView('battle');
     else this.setView('explore');
+  }
+
+  restock() {
+    const n = dailyRestock(this.p, this.now(), this.tz);
+    if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars.`), 600); this.renderTop(); }
   }
 
   setDemoPos() {
@@ -258,7 +266,7 @@ export class App {
     if (!this.pos || !this.cell || !this.mode) { this.signals = []; this.renderSheet(); return; }
     this.signals = buildSignals({ lat: this.pos.lat, lon: this.pos.lon, cell: this.cell, now: this.now(), tzOffsetMin: this.tz, habitatOf: (k) => this.habitat.get(k) ?? 'neutral', profile: this.p });
     if (this.selected && !this.signals.find((s) => s.id === this.selected)) this.selected = null;
-    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); this.toast('♪ ♪ ♪ Three short chimes, somewhere near water…'); }
+    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); this.toast(`♪ ♪ ♪ A ${RARITY[SPECIES_BY_ID[s.speciesId].tier].label.toLowerCase()} signal is close: “${s.clue}”`); }
     const r = this.renderer;
     r.player = { x: lonToX(this.pos.lon), y: latToY(this.pos.lat), accPx: 0 };
     const mpu = 40075016.686 * Math.cos((this.pos.lat * Math.PI) / 180);
@@ -267,7 +275,7 @@ export class App {
     r.player.accPx = this.pos.accuracy * pxPerM;
     r.radiusPx = PLAY_RADIUS_M * pxPerM;
     r.reducedMotion = this.reducedMotion;
-    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId], icon: this.p.guide[s.speciesId] ? this.icon(s.speciesId) : null, variant: s.variant }));
+    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId], icon: this.p.guide[s.speciesId] ? this.icon(s.speciesId) : null, variant: s.variant, rarity: SPECIES_BY_ID[s.speciesId].tier }));
     this.renderSheet();
   }
 
@@ -275,6 +283,8 @@ export class App {
     if (!this.mode) return;
     const w = timeWindow(this.now());
     if (w !== this.lastWindow) { this.lastWindow = w; pruneClaims(this.p, w); this.refreshSignals(); this.toast('The hour turned — signals have shifted.'); }
+    this.restock();
+    this.renderKit();
     if (this.view === 'explore') { this.renderSheet(); this.renderBanner(); }
   }
 
@@ -318,6 +328,7 @@ export class App {
       case 'entry': this.openEntry(t.dataset.id!); break;
       case 'equip': this.doEquip(t.dataset.id!); break;
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
+      case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'unlock': if (unlock(this.p, t.dataset.id as AbilityId)) { sfx.levelUp(); void this.persist(); this.renderResearcher(); } break;
       case 'export': this.doExport(); break;
       case 'import': (this.root.querySelector('#importFile') as HTMLInputElement)?.click(); break;
@@ -355,6 +366,7 @@ export class App {
   renderTop() {
     if (!this.mode) return;
     const b = this.root.querySelector('#modeBadge')!;
+    this.renderKit();
     b.textContent = this.mode === 'demo' ? 'Demo' : 'Live';
     b.className = 'badge' + (this.mode === 'live' ? ' live' : '');
     this.root.querySelector('#goalText')!.textContent = stepInfo(this.p).goal;
@@ -366,6 +378,15 @@ export class App {
     bt.querySelector('.dot')?.remove();
     if (this.p.battle) bt.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Encounter in progress"></i>');
     this.root.querySelector('#attrib')!.innerHTML = this.mapState === 'failed' ? proceduralSource.attributionHtml : this.source.attributionHtml;
+  }
+
+  renderKit() {
+    const el = this.root.querySelector('#kitPill');
+    if (!el || !this.p) return;
+    const ap = currentAp(this.p, this.now());
+    const jars = this.p.battle ? (this.p.battle.jars ?? this.p.jars) : this.p.jars;
+    el.innerHTML = `<span>⚡ <b>${ap}</b><small>/${apMax(this.p)}</small></span><span>🫙 <b>${jars}</b></span>`;
+    el.setAttribute('aria-label', `${ap} of ${apMax(this.p)} Action Points, ${jars} Field Jars`);
   }
 
   renderBanner() {
@@ -419,23 +440,32 @@ export class App {
     if (this.sheetOpen) {
       if (sel) {
         const known = !!this.p.guide[sel.speciesId];
-        const can = sel.playable && !recovering && !this.p.battle;
+        const cost = encounterCost(sel.speciesId, sel.lead);
+        const ap = currentAp(this.p, now);
+        const apOk = ap >= cost;
+        const tier = SPECIES_BY_ID[sel.speciesId].tier;
+        const can = sel.playable && !recovering && !this.p.battle && apOk;
+        const why = recovering ? 'Catching your breath…' : !apOk ? `Needs ${cost} AP — next AP in ${fmtClock(msToNextAp(this.p, now))}` : 'Out of reach';
         html += `<div class="card" style="margin:8px 0" id="sigDetail">
           <div class="detail"><div class="portrait h-bg-${sel.habitat}">${creatureSvg(sel.speciesId, { silhouette: !known, variant: known && sel.variant })}</div>
           <div><h2 style="font-size:18px">${esc(this.signalName(sel))}${sel.variant ? ' <span class="gleam-tag inline">✦</span>' : ''}</h2>
-            <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span></div>
+            <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span>${rarityChip(tier)}</div>
             <div class="muted" style="font-size:13px">${sel.kind === 'chapter' ? 'Right beside you' : `≈ ${fmtDist(sel.distance)} away · ${sel.playable ? 'within reach from here' : 'out of reach'}`}</div></div></div>
           <p style="margin:4px 0 8px"><i>“${esc(sel.clue)}”</i></p>
           ${this.p.battle ? '<p class="muted">Finish your current encounter first.</p>' : ''}
-          <button class="btn primary wide" data-act="begin" data-id="${sel.id}" ${can ? '' : `aria-disabled="true" data-why="${recovering ? 'Catching your breath…' : 'Out of reach'}"`}>${recovering ? `Catching your breath… ${Math.ceil((this.p.recoverUntil - now) / 1000)}s` : 'Begin encounter'}</button>
+          <button class="btn primary wide" data-act="begin" data-id="${sel.id}" ${can ? '' : `aria-disabled="true" data-why="${why}"`}>${recovering ? `Catching your breath… ${Math.ceil((this.p.recoverUntil - now) / 1000)}s` : !apOk ? `Need ${cost} AP · next in ${fmtClock(msToNextAp(this.p, now))}` : `Begin encounter · ${cost ? `⚡${cost} AP` : 'free'}`}</button>
+          ${tier >= 3 && SPECIES_BY_ID[sel.speciesId].escapeAfter ? `<p class="fine"><b>${RARITY[tier].label}:</b> it will slip away after ${SPECIES_BY_ID[sel.speciesId].escapeAfter} turns. Bring jars and a plan.</p>` : ''}
           <p class="fine">Signals are impressions, not destinations — play them from wherever you're standing safely.</p></div>`;
       }
       html += `<ul class="list" aria-label="Nearby signals">` + (this.signals.length ? this.signals.slice(0, 8).map((s) => `<li><button class="sig" data-act="select" data-id="${s.id}" aria-pressed="${s.id === this.selected}">
           <span class="swatch" style="background:${s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat]}">${this.p.guide[s.speciesId] ? creatureSvg(s.speciesId, { size: 30, shadow: false, variant: s.variant }) : '?'}</span>
           <span class="t"><b>${esc(this.signalName(s))}${s.chime ? ' ♪' : ''}${s.variant ? ' <span class="gleam-tag inline">✦</span>' : ''}</b><small>${s.kind === 'chapter' ? 'beside you' : '≈ ' + fmtDist(s.distance)} · ${esc(s.clue)}</small></span>
-          <span class="stars" aria-label="Difficulty ${s.difficulty}">${stars(s.difficulty)}</span></button></li>`).join('')
+          <span class="col-r"><span class="stars" aria-label="Difficulty ${s.difficulty}">${stars(s.difficulty)}</span>${SPECIES_BY_ID[s.speciesId].tier >= 2 ? rarityChip(SPECIES_BY_ID[s.speciesId].tier) : ''}</span></button></li>`).join('')
         : `<li class="muted">${this.pos ? 'No signals right now.' : 'Signals appear once you have a position.'}</li>`) + `</ul>`;
       html += `<div class="row" style="margin-top:8px"><button class="btn wide" data-act="survey" ${!this.pos || cd > 0 ? `aria-disabled="true" data-why="${!this.pos ? 'Needs a position' : 'Survey recharging'}"` : ''}>Survey here${cd > 0 ? ` · ${Math.ceil(cd / 1000)}s` : ''}<small>Stand still and listen for a new lead</small></button></div>`;
+      const apNow = currentAp(this.p, now);
+      html += `<div class="kitline" aria-label="Field kit"><span>⚡ AP <b>${apNow}</b>/${apMax(this.p)}${apNow < apMax(this.p) ? ` <small>+1 in ${fmtClock(msToNextAp(this.p, now))}</small>` : ''}</span><span>🫙 <b>${this.p.jars}</b> jars</span>${this.p.gilded ? `<span>✨ <b>${this.p.gilded}</b> gilded</span>` : ''}<span>◌ <b>${this.p.residue}</b> residue</span></div>`;
+      if (this.p.jars === 0 && !this.p.gilded) html += `<p class="note warn" style="margin:6px 0">Out of Field Jars. <b>Disperse</b> Lingerlings for Residue and craft jars in Researcher (${JAR_COST} Residue each), or wait for tomorrow's restock (+${DAILY_JARS}).</p>`;
       html += `<p class="fine">HP ${hp}/${maxHp(this.p)}${recovering ? ' · recovering' : ''} · Lv ${this.p.level}${this.p.skillPoints ? ` · <b>${this.p.skillPoints} skill point${this.p.skillPoints > 1 ? 's' : ''}</b> to spend in Researcher` : ''}</p>`;
     }
     el.innerHTML = html;
@@ -484,8 +514,10 @@ export class App {
     const now = this.now();
     if (now < this.p.recoverUntil) return;
     const hp = currentHp(this.p, now);
+    const cost = encounterCost(s.speciesId, s.lead);
+    if (!spendAp(this.p, cost, now)) { this.toast(`Not enough AP. Next AP in ${fmtClock(msToNextAp(this.p, now))}.`); return; }
     observe(this.p, s.speciesId, now);
-    this.p.battle = createBattle({ key: s.key, speciesId: s.speciesId, difficulty: s.difficulty, guided: s.guided, lead: s.lead, variant: s.variant, player: snapshot(this.p), companions: this.p.companions, nonce: this.p.nonce, hp: Math.max(1, hp) });
+    this.p.battle = createBattle({ key: s.key, speciesId: s.speciesId, difficulty: s.difficulty, guided: s.guided, lead: s.lead, variant: s.variant, player: snapshot(this.p), companions: this.p.companions, nonce: this.p.nonce, hp: Math.max(1, hp), jars: this.p.jars, gilded: this.p.gilded });
     this.p.hp = hp; this.p.hpAt = now;
     await this.persist();
     sfx.tap();
@@ -567,8 +599,13 @@ export class App {
           <button class="btn wide" data-act="result-guide" data-id="${sp.id}">View Field Guide entry</button>
           <button class="btn blue wide" data-act="result-map">Back to the map</button></div>`);
     } else {
-      this.modal(`<h2>${b.outcome === 'defeated' ? 'Overwhelmed' : 'You stepped back'}</h2>
-        <p>${b.outcome === 'defeated' ? `The ${esc(sp.name)} scattered your focus. It hasn't gone anywhere.` : 'The signal lingers. You can return any time.'}</p>
+      const title = { defeated: 'Overwhelmed', dispersed: 'Dispersed', escaped: 'It slipped away', fled: 'You stepped back' }[b.outcome as string] ?? 'Encounter over';
+      const body = b.outcome === 'defeated' ? `The ${esc(sp.name)} scattered your focus. It hasn't gone anywhere.`
+        : b.outcome === 'dispersed' ? `You let the ${esc(sp.name)} go. It left Residue behind${r.xp ? ` (+${r.xp} XP)` : ''}.`
+        : b.outcome === 'escaped' ? `The ${esc(sp.name)} faded before you could bind it. That signal is gone.`
+        : 'The signal lingers. You can return any time (the AP you spent is used).';
+      this.modal(`<div class="result-hero h-bg-${sp.habitat}" style="height:110px">${creatureSvg(sp.id, { variant: !!b.variant, size: 90, silhouette: b.outcome === 'escaped' && !this.p.guide[sp.id] })}</div><h2>${title}</h2>
+        <p>${body}</p>
         ${r.messages.map((m) => `<p>📓 ${esc(m)}</p>`).join('')}
         <p class="muted">Tip: ${esc(sp.behavior)}</p>
         <button class="btn blue wide" data-act="result-map">Back to the map</button>`);
@@ -595,6 +632,8 @@ export class App {
       b.flicker && '<span class="chip">Flickering</span>',
       b.spent && '<span class="chip">Spent</span>',
       b.lull && '<span class="chip">Lulled</span>',
+      turnsLeft(b) !== null && `<span class="chip" style="color:${(turnsLeft(b) ?? 9) <= 3 ? 'var(--bad)' : 'var(--accent2)'}">Escapes in ${turnsLeft(b)} turn${turnsLeft(b) === 1 ? '' : 's'}</span>`,
+      `<span class="chip" style="color:${RARITY[sp.tier].color}">${RARITY[sp.tier].label}</span>`,
     ].filter(Boolean).join('');
     const pstat = [
       b.shield && `<span class="chip">Shield ${b.shield}</span>`, b.decoy && '<span class="chip">Decoy</span>', b.slick && '<span class="chip">Slick Shield ready</span>',
@@ -612,7 +651,7 @@ export class App {
       }
     };
     const abil = b.player.unlocked;
-    const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'focused-strike', 'read-timing', 'hold-fast'];
+    const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'bind-gilded', 'disperse', 'focused-strike', 'read-timing', 'hold-fast'];
     el.innerHTML = `
       <div class="arena ${anim}" id="arena">
         <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${creatureSvg(sp.id, { variant: !!b.variant, size: 132 })}</div>
@@ -630,9 +669,9 @@ export class App {
       </div>
       ${b.outcome ? '' : `
       <div class="row between strip" aria-label="Your status"><span>HP <b>${b.hp}</b>/${b.maxHp}</span><span class="row" style="gap:4px">Focus <span class="pips">${Array.from({ length: b.maxFocus }, (_, i) => `<i class="${i < b.focus ? 'on' : ''}"></i>`).join('')}</span></span><span>Bind <b>${Math.round(odds.p * 100)}%</b></span></div>
-      <div class="actions">${order.filter((id) => abil.includes(id)).map((id) => {
+      <div class="actions">${order.filter((id) => abil.includes(id) || (id === 'disperse' && !b.lead) || (id === 'bind-gilded' && (b.gilded ?? 0) > 0)).map((id) => {
         const a = ABILITIES[id]; const c = canUse(b, id);
-        return `<button class="btn ${id === 'bind' ? 'primary' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
+        return `<button class="btn ${id === 'bind' ? 'primary' : id === 'bind-gilded' ? 'gold' : id === 'disperse' ? 'ghosted' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
       }).join('')}</div>
       ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
         const c = SPECIES_BY_ID[cid]; const r = companionReady(b, cid);
@@ -722,6 +761,16 @@ export class App {
         <div class="row between" style="font-size:13px"><span>XP ${p.xp}/${xpToNext(p.level)}</span><span>HP ${currentHp(p, this.now())}/${maxHp(p)} · Focus ${6 + Math.floor(p.attrs.perception / 2)}</span></div>
         <div class="bar xp"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
         <p><b>${p.skillPoints}</b> skill point${p.skillPoints === 1 ? '' : 's'} available — earned at each level-up.</p></div>
+      <div class="card"><h2>Field Kit</h2>
+        <div class="row between" style="margin:6px 0"><span>⚡ Action Points</span><b>${currentAp(p, this.now())}/${apMax(p)}</b></div>
+        <div class="bar xp" aria-label="Action Points"><i style="width:${(100 * currentAp(p, this.now())) / apMax(p)}%"></i></div>
+        <p class="fine">Starting an encounter costs AP (Common 1 · Uncommon 2 · Rare 3 · Mythic 4). +1 AP every 6 minutes${currentAp(p, this.now()) < apMax(p) ? ` (next in ${fmtClock(msToNextAp(p, this.now()))})` : ''}; full refill on level-up.</p>
+        <div class="row between" style="margin:6px 0"><span>🫙 Field Jars</span><b>${p.jars}</b></div>
+        <div class="row between" style="margin:6px 0"><span>✨ Gilded Jars <small class="muted">(+15% Bind)</small></span><b>${p.gilded}</b></div>
+        <div class="row between" style="margin:6px 0"><span>◌ Residue</span><b>${p.residue}</b></div>
+        <p class="fine">Every Bind uses a jar, hit or miss. Disperse Lingerlings for Residue, then craft. +${DAILY_JARS} jars restock each day; +1 per level-up; assignments give more.</p>
+        <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="craft" data-id="jar" ${p.residue >= JAR_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${JAR_COST} Residue`}"`}>Craft Field Jar<small>${JAR_COST} Residue</small></button>
+          <button class="btn gold" data-act="craft" data-id="gilded" ${p.residue >= GILDED_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${GILDED_COST} Residue`}"`}>Craft Gilded Jar<small>${GILDED_COST} Residue</small></button></div></div>
       <div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
         <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>
       <div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
@@ -800,10 +849,12 @@ function shortText(id: AbilityId, b: BattleState): string {
     case 'probe': return `−${12 + 4 * p.power + p.level - 1} Flux, +1 Focus`;
     case 'brace': return `Block ${Math.round(Math.min(0.9, 0.5 + 0.08 * p.resolve) * 100)}%, +2 Focus`;
     case 'attune': return '+1 Steady (+10%)';
-    case 'bind': return `Capture · ${Math.round(captureOdds(b).p * 100)}%`;
+    case 'bind': return `${Math.round(captureOdds(b).p * 100)}% · 🫙 ${b.jars ?? 0} left`;
     case 'focused-strike': return `−${20 + 6 * p.power + p.level - 1} Flux`;
     case 'read-timing': return 'See ahead, +15% next Bind';
     case 'hold-fast': return 'Block 100%, +1 Focus';
+    case 'bind-gilded': return `${Math.round(Math.min(0.95, captureOdds(b).p + 0.15) * 100)}% · ✨ ${b.gilded ?? 0} left`;
+    case 'disperse': return 'Release for Residue';
   }
 }
 
@@ -823,6 +874,16 @@ function heroLineup(): string[] {
   const pool = SPECIES.filter((s) => s.tier < 4).map((s) => s.id);
   const d = Math.floor(Date.now() / 86_400_000);
   return [pool[d % pool.length], pool[(d * 7 + 3) % pool.length], pool[(d * 13 + 5) % pool.length]].filter((v, i, a) => a.indexOf(v) === i);
+}
+
+function fmtClock(ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function rarityChip(tier: number): string {
+  const r = RARITY[tier];
+  return `<span class="rarity r${tier}" style="--rc:${r.color}">${r.label}</span>`;
 }
 
 function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }

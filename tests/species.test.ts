@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPECIES, HABITAT_POOL } from '../src/data/species';
+import { SPECIES, HABITAT_POOL, MYTHIC_BY_HABITAT } from '../src/data/species';
 import { ART_IDS } from '../src/art/creatures';
 import { createBattle, useCompanion, act } from '../src/game/battle';
 import { newProfile, snapshot, claimKey } from '../src/game/profile';
@@ -8,17 +8,19 @@ import { BASE_POOL } from '../src/shared/basePool';
 import { playBattle } from './sim';
 
 describe('Lingerling roster', () => {
-  it('has 24 species with unique ids, art and distinct companion abilities', () => {
-    expect(SPECIES).toHaveLength(24);
-    expect(new Set(SPECIES.map((s) => s.id)).size).toBe(24);
+  it('has 30 species with unique ids, art and distinct companion abilities', () => {
+    expect(SPECIES).toHaveLength(30);
+    expect(new Set(SPECIES.map((s) => s.id)).size).toBe(30);
     for (const s of SPECIES) expect(ART_IDS, s.id).toContain(s.id);
-    expect(new Set(SPECIES.map((s) => s.companion.id)).size).toBe(24);
+    expect(new Set(SPECIES.map((s) => s.companion.id)).size).toBe(30);
+    expect(SPECIES.filter((s) => s.tier === 3).length).toBeGreaterThanOrEqual(4);
+    expect(SPECIES.filter((s) => s.tier === 5).length).toBe(4);
   });
   it('covers four habitats with at least five species each', () => {
     for (const h of ['urban', 'water', 'green', 'transit'] as const) expect(SPECIES.filter((s) => s.habitat === h).length).toBeGreaterThanOrEqual(5);
   });
   it('every species appears in some pool (base, terrain or chapter)', () => {
-    const pooled = new Set([...BASE_POOL.map((b) => b.id), ...Object.values(HABITAT_POOL).flat().map((x) => x.id), 'midnight-terminus']);
+    const pooled = new Set([...BASE_POOL.map((b) => b.id), ...Object.values(HABITAT_POOL).flat().map((x) => x.id), 'midnight-terminus', ...Object.values(MYTHIC_BY_HABITAT)]);
     for (const s of SPECIES) expect(pooled.has(s.id), s.id).toBe(true);
   });
   it('the widget base pool is unchanged (existing widgets stay in parity)', () => {
@@ -39,9 +41,9 @@ describe('Lingerling roster', () => {
   it('every species can be captured by the scripted player', () => {
     for (const s of SPECIES) {
       let p = newProfile('demo', 0);
-      p.level = s.tier === 4 ? 6 : 3; p.attrs = { power: 3, perception: 2, resolve: 3 };
+      p.level = s.tier >= 4 ? 7 : 3; p.attrs = s.tier >= 4 ? { power: 4, perception: 3, resolve: 4 } : { power: 3, perception: 2, resolve: 3 };
       let caught = false;
-      for (let n = 0; n < 6 && !caught; n++) {
+      for (let n = 0; n < 10 && !caught; n++) {
         const { b } = playBattle(createBattle({ key: claimKey('c:' + s.id + n), speciesId: s.id, difficulty: 1, player: snapshot(p), companions: [], nonce: n + 1 }));
         caught = b.outcome === 'captured';
       }

@@ -82,16 +82,37 @@ A failed Bind costs one Steady stack, adds 8% Flux and gives the Fieldmark its t
 
 **Duplicates.** A repeat capture gives research credit (research levels at 1, 3 and 5 captures) and half XP. Each encounter rewards once.
 
-**Lingerlings.** There are 24 original species across four habitats (Urban, Water, Green, Transit), including the chapter boss:
+**Lingerlings.** There are 30 original species across four habitats (Urban, Water, Green, Transit), including the chapter boss:
 
 | Habitat | Lingerlings |
 |---|---|
-| Urban | Porchlight Moth, Crosswalk Choir, Windowwake (rare), Neonewt, Parcelpine, Plugpup |
-| Water | Rainprint, Fogloom (rare), Coinkoi, Skimmerling, Runnel Otter |
-| Green | Rootscript, Curbsprout, Hedgewhistle, Mossquito, Thimbleknight, Sprinklershrew |
-| Transit | Railknell, Turnstile Hare, Static Lark, Ticketbat, Shelterback, Gapgecko, Midnight Terminus (chapter boss) |
+| Urban | Porchlight Moth, Crosswalk Choir, Windowwake (rare), Neonewt, Parcelpine, Plugpup, Marquee Kirin (mythic) |
+| Water | Rainprint, Fogloom (rare), Coinkoi, Skimmerling, Runnel Otter, Moonwell Whale (mythic) |
+| Green | Rootscript, Curbsprout, Hedgewhistle, Mossquito, Thimbleknight, Sprinklershrew, Bloomwraith (rare), Hollowheart (mythic) |
+| Transit | Railknell, Turnstile Hare, Static Lark, Ticketbat, Shelterback, Gapgecko, Semaphore Stag (rare), Junction Phoenix (mythic), Midnight Terminus (chapter boss) |
 
 All art is original inline SVG, with gradient shading, soft shadows and catchlight eyes. Silhouettes are shown until a species is observed. Each species has its own companion ability.
+
+**Rarity.** Every Lingerling is **Common**, **Uncommon**, **Rare** or **Mythic** (extremely rare), plus the chapter boss.
+
+- **Rare:** Windowwake, Fogloom, Bloomwraith, Semaphore Stag. Each has a field-rumor clue in the Field Guide.
+- **Mythic:** Marquee Kirin (urban, late night), Moonwell Whale (still water, deep night), Hollowheart (parks at dawn) and Junction Phoenix (rail junctions after dark).
+- Each Mythic only appears in its own habitat during its hours, about 2.5% per terrain signal there and 1% per Survey.
+- Rare and Mythic signals ring three chimes and get a halo on the map: dashed blue for Rare, gold for Mythic.
+- In battle they **escape** after 14 turns (Rare) or 12 turns (Mythic), and the signal is gone.
+
+**AP (Action Points).** Starting an encounter costs AP: Common 1, Uncommon 2, Rare 3, Mythic 4. Chapter leads cost 1, and the very first is free.
+
+- You have 10 AP plus 1 per two levels.
+- AP regenerates 1 every 6 minutes, about an hour to full, and refills on level-up.
+- In practice that's about 5–7 encounters per sitting, so the collection takes many visits.
+
+**Field Jars (capture devices).** Every Bind uses a jar, hit or miss. You start with 5.
+
+- More jars: +3 daily restock from day two, +1 per level-up, +1 per assignment, and more at chapter completion.
+- **Grinding:** *Disperse* a Lingerling in the capture band to release it for **Residue** (Common 2 up to Mythic 10). 3 Residue crafts a Field Jar in Researcher → Field Kit.
+- **Gilded Jars** (8 Residue, or from chapter rewards) add +15% to a Bind. Save them for Rares and Mythics.
+- Jars carried into an encounter are saved with the battle and written back once, so a reload never duplicates or loses them.
 
 **Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
 

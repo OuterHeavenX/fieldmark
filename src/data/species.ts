@@ -37,7 +37,10 @@ export interface Species {
   id: string;
   name: string;
   habitat: Habitat;
-  tier: 1 | 2 | 3 | 4;
+  /** 1 Common · 2 Uncommon · 3 Rare · 4 Chapter boss · 5 Mythic (extremely rare) */
+  tier: 1 | 2 | 3 | 4 | 5;
+  /** Rare and Mythic Lingerlings slip away after this many turns. */
+  escapeAfter?: number;
   blurb: string;
   timeClue: string;
   /** Subtle hint shown in the Field Guide before discovery for rare marks. */
@@ -104,7 +107,7 @@ export const SPECIES: Species[] = [
     colors: ['#7aa05a', '#e5f3c8'],
   },
   {
-    id: 'windowwake', name: 'Windowwake', habitat: 'urban', tier: 3,
+    id: 'windowwake', name: 'Windowwake', habitat: 'urban', tier: 3, escapeAfter: 14,
     blurb: 'A fox-shaped reflection with an empty outline. It is only ever in the glass, never in the street.',
     timeClue: 'Urban, after dark.',
     rareClue: 'After dark, watch shop windows. A reflection that moves a beat too late.',
@@ -135,7 +138,7 @@ export const SPECIES: Species[] = [
     colors: ['#d46a4c', '#ffe4d9'],
   },
   {
-    id: 'fogloom', name: 'Fogloom', habitat: 'water', tier: 3,
+    id: 'fogloom', name: 'Fogloom', habitat: 'water', tier: 3, escapeAfter: 14,
     blurb: 'A lamp-lit heron made of mist. Three short chimes mean it is close.',
     timeClue: 'Near water, after dark.',
     rareClue: 'Near water after dark. Listen for three short chimes.',
@@ -300,6 +303,73 @@ export const SPECIES: Species[] = [
     companion: { id: 'mind-the-gap', name: 'Mind the Gap', text: 'Creates a decoy that absorbs one hit.', cooldown: 5, effects: { decoy: true } },
     colors: ['#f2c330', '#fff6cc'],
   },
+  // ---------------------------------------------------------------- Rare & Mythic (25–30)
+  {
+    id: 'bloomwraith', name: 'Bloomwraith', habitat: 'green', tier: 3, escapeAfter: 14,
+    blurb: 'A ghostly bouquet left on a park bench, still wrapped in yesterday’s newspaper. It drifts after whoever is walking alone.',
+    timeClue: 'Parks at dusk and after dark.',
+    rareClue: 'Parks at dusk. A scent of flowers where none are growing.',
+    behavior: 'Drains Focus with its perfume, then sheds a storm of petals. Brace the storm.',
+    phases: ['dusk', 'night'], maxFlux: 95,
+    pattern: [S('drain', 2, 'Heavy perfume'), S('flicker', 0, 'Petals scatter'), S('charge', 0, 'Gathering petals…'), S('release', 15, 'Petal storm'), S('surge', 12, 'Re-blooms')],
+    companion: { id: 'pressed-flower', name: 'Pressed Flower', text: 'Restores 25% HP and +2 Focus.', cooldown: 5, effects: { heal: 0.25, focus: 2 } },
+    colors: ['#c79bd8', '#fbeefe'],
+  },
+  {
+    id: 'semaphore-stag', name: 'Semaphore Stag', habitat: 'transit', tier: 3, escapeAfter: 14,
+    blurb: 'A stag whose antlers are railway signal arms. It changes them from stop to go when nobody is looking.',
+    timeClue: 'Along rails at dawn.',
+    rareClue: 'Along rails at dawn. Watch for a red light that blinks back.',
+    behavior: 'Flips its signals to charge, then rams. Its antlers telegraph everything: read them.',
+    phases: ['dawn', 'day'], maxFlux: 100,
+    pattern: [S('strike', 7, 'Antler sweep'), S('charge', 0, 'Signals to STOP…'), S('release', 16, 'Signal ram'), S('surge', 10, 'Signals to GO')],
+    companion: { id: 'all-clear', name: 'All Clear', text: 'See three moves ahead for two turns and +1 Steady.', cooldown: 4, effects: { forecast: 2, steady: 1 } },
+    colors: ['#b5523b', '#ffe7d6'],
+  },
+  {
+    id: 'marquee-kirin', name: 'Marquee Kirin', habitat: 'urban', tier: 5, escapeAfter: 12,
+    blurb: 'A kirin made of theater marquee bulbs, its mane spelling a show that closed decades ago. Every light on the street dims when it passes.',
+    timeClue: 'The busiest streets, late at night.',
+    rareClue: 'Busy streets near midnight. Every light flickers at once, then one stays lit.',
+    behavior: 'Dazzles, drains and charges in a long, showy cycle. Bring shields and spare Focus.',
+    phases: ['night'], maxFlux: 150,
+    pattern: [S('drain', 2, 'House lights down'), S('strike', 9, 'Hoof flash'), S('charge', 0, 'Overture…'), S('release', 20, 'Grand finale'), S('flicker', 0, 'Intermission'), S('surge', 14, 'Encore')],
+    companion: { id: 'standing-ovation', name: 'Standing Ovation', text: '+3 Focus, +1 Steady and +15% to a Bind this turn.', cooldown: 6, effects: { focus: 3, steady: 1, bind: 0.15 } },
+    colors: ['#e0b23c', '#fff6d2'],
+  },
+  {
+    id: 'moonwell-whale', name: 'Moonwell Whale', habitat: 'water', tier: 5, escapeAfter: 12,
+    blurb: 'A small whale of moonlight that surfaces in fountains and ponds. Its song makes ripples where there is no wind.',
+    timeClue: 'Still water, deep in the night.',
+    rareClue: 'Still water after midnight. Ripples that move against the wind.',
+    behavior: 'Sings away your Focus, dives, then breaches with enormous force. Brace the breach.',
+    phases: ['night'], maxFlux: 160,
+    pattern: [S('drain', 3, 'Whale song'), S('surge', 12, 'Deep breath'), S('charge', 0, 'Diving deep…'), S('release', 22, 'Breach'), S('strike', 8, 'Tail wave')],
+    companion: { id: 'tide-song', name: 'Tide Song', text: 'Restores 35% HP and gives a 12-point shield.', cooldown: 6, effects: { heal: 0.35, shield: 12 } },
+    colors: ['#4f6fb8', '#e4ecff'],
+  },
+  {
+    id: 'hollowheart', name: 'Hollowheart', habitat: 'green', tier: 5, escapeAfter: 12,
+    blurb: 'An owl grown from a hollow oak, centuries old, with a heartbeat of falling acorns. It remembers every footpath that ever crossed the park.',
+    timeClue: 'Deep in parks, at dawn.',
+    rareClue: 'The oldest tree in the park, at first light. You can hear it breathing.',
+    behavior: 'Shrouds itself in leaves, regrows, and swoops with an ancient strike. Patience beats it.',
+    phases: ['dawn'], maxFlux: 160,
+    pattern: [S('flicker', 0, 'Leaf shroud'), S('surge', 14, 'Grows a ring'), S('strike', 9, 'Talon'), S('charge', 0, 'Wings spread…'), S('release', 21, 'Ancient swoop')],
+    companion: { id: 'old-growth', name: 'Old Growth', text: '+2 Steady and the Lingerling skips its next action.', cooldown: 6, effects: { steady: 2, lull: true } },
+    colors: ['#7d5a36', '#e8f0c8'],
+  },
+  {
+    id: 'junction-phoenix', name: 'Junction Phoenix', habitat: 'transit', tier: 5, escapeAfter: 12,
+    blurb: 'A phoenix of sparks thrown from overhead wires where rail lines cross. The sparks fly upward and never fall.',
+    timeClue: 'Rail junctions, after dark.',
+    rareClue: 'Where rails cross, after dark. Sparks that fly upward and never fall.',
+    behavior: 'Crackles, charges and erupts, then rises from its own sparks. Interrupt or shield the eruption.',
+    phases: ['night', 'dusk'], maxFlux: 150,
+    pattern: [S('strike', 9, 'Spark peck'), S('drain', 2, 'Static crackle'), S('charge', 0, 'Arcing…'), S('release', 22, 'Eruption'), S('surge', 16, 'Rises again')],
+    companion: { id: 'rekindle', name: 'Rekindle', text: '+3 Focus and +20% to a Bind this turn.', cooldown: 6, effects: { focus: 3, bind: 0.2 } },
+    colors: ['#ff7a2f', '#fff0c2'],
+  },
 ];
 
 export const SPECIES_BY_ID: Record<string, Species> = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
@@ -325,6 +395,7 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'rootscript', w: { dawn: 4, day: 5, dusk: 2, night: 1 } },
     { id: 'hedgewhistle', w: { dawn: 5, day: 3, dusk: 1, night: 0 } },
     { id: 'curbsprout', w: { dawn: 3, day: 4, dusk: 1, night: 1 } },
+    { id: 'bloomwraith', w: { dawn: 0, day: 0, dusk: 1.2, night: 1 } },
     { id: 'mossquito', w: { dawn: 5, day: 1, dusk: 4, night: 1 } },
     { id: 'thimbleknight', w: { dawn: 3, day: 4, dusk: 1, night: 0 } },
     { id: 'sprinklershrew', w: { dawn: 5, day: 3, dusk: 0, night: 0 } },
@@ -333,6 +404,7 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'railknell', w: { dawn: 3, day: 3, dusk: 4, night: 3 } },
     { id: 'turnstile-hare', w: { dawn: 3, day: 4, dusk: 3, night: 1 } },
     { id: 'static-lark', w: { dawn: 2, day: 2, dusk: 2, night: 2 } },
+    { id: 'semaphore-stag', w: { dawn: 1.2, day: 0.5, dusk: 0, night: 0 } },
     { id: 'ticketbat', w: { dawn: 0, day: 0, dusk: 3, night: 5 } },
     { id: 'shelterback', w: { dawn: 3, day: 3, dusk: 3, night: 2 } },
     { id: 'gapgecko', w: { dawn: 3, day: 5, dusk: 3, night: 0 } },
@@ -349,6 +421,21 @@ export const NEUTRAL_SURVEY_EXTRA: { id: string; w: Record<Phase, number> }[] = 
   { id: 'skimmerling', w: { dawn: 2, day: 2, dusk: 0, night: 0 } },
   { id: 'ticketbat', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
 ];
+
+/** One Mythic per habitat. Only rolls in its habitat during its phases. */
+export const MYTHIC_BY_HABITAT: Record<Exclude<Habitat, 'neutral'>, string> = {
+  urban: 'marquee-kirin', water: 'moonwell-whale', green: 'hollowheart', transit: 'junction-phoenix',
+};
+export const MYTHIC_CHANCE_TERRAIN = 0.025;
+export const MYTHIC_CHANCE_SURVEY = 0.01;
+
+export const RARITY: Record<number, { label: string; color: string }> = {
+  1: { label: 'Common', color: '#8f8470' },
+  2: { label: 'Uncommon', color: '#3f8a4f' },
+  3: { label: 'Rare', color: '#2e6fd1' },
+  4: { label: 'Chapter', color: '#8a5cc7' },
+  5: { label: 'Mythic', color: '#c8860a' },
+};
 
 export const HABITAT_LABEL: Record<Habitat, string> = {
   urban: 'Urban', water: 'Water', green: 'Green', transit: 'Transit', neutral: 'Neutral',

@@ -250,6 +250,66 @@ const ART: Record<string, Draw> = {
     ${p.sil ? '' : `<g fill="${shade(p.A, -0.25)}"><circle cx="46" cy="58" r="2"/><circle cx="56" cy="56" r="2"/><circle cx="64" cy="60" r="2"/></g>`}
     ${eye(p, 18, 54, 3.4)}${eye(p, 28, 53, 3.4)}
     ${p.sil ? '' : `<path d="M12 62 q6 3 12 0" stroke="${p.k}" stroke-width="1.6" fill="none"/>`}`,
+  // ------------------------------------------------------------------ rare & mythic
+  bloomwraith: (p) => `
+    ${p.sil ? '' : `<ellipse cx="50" cy="50" rx="40" ry="38" fill="${p.A}" opacity=".18"/>`}
+    <path d="M38 92 Q30 74 36 58 Q50 50 64 58 Q70 74 62 92 Q56 86 50 92 Q44 86 38 92 Z" fill="${p.sil ? p.k : '#efe6cf'}" stroke="${p.k}" ${S} opacity="${p.sil ? 1 : 0.92}"/>
+    ${p.sil ? '' : `<path d="M40 64 h20 M41 70 h18 M42 76 h16" stroke="#9c9178" stroke-width="1.2"/>`}
+    ${[[36, 40, 12], [56, 34, 13], [66, 50, 10], [44, 54, 10], [28, 54, 9], [50, 22, 9]].map(([x, y, r]) => `<g>${Array.from({ length: 5 }, (_, i) => { const t = (i / 5) * Math.PI * 2; return `<circle cx="${(x + Math.cos(t) * r * 0.55).toFixed(1)}" cy="${(y + Math.sin(t) * r * 0.55).toFixed(1)}" r="${(r * 0.5).toFixed(1)}" fill="${p.a}" stroke="${p.k}" stroke-width="1.6"/>`; }).join('')}<circle cx="${x}" cy="${y}" r="${r * 0.3}" fill="${p.sil ? p.k : '#ffe08a'}"/></g>`).join('')}
+    ${eye(p, 44, 64, 2.4)}${eye(p, 56, 64, 2.4)}
+    ${p.sil ? '' : `<path d="M47 70 q3 2 6 0" stroke="${p.k}" stroke-width="1.4" fill="none"/><g fill="${p.A}" opacity=".7"><ellipse cx="16" cy="30" rx="3" ry="5" transform="rotate(30 16 30)"/><ellipse cx="84" cy="24" rx="3" ry="5" transform="rotate(-30 84 24)"/><ellipse cx="86" cy="70" rx="3" ry="5" transform="rotate(60 86 70)"/></g>`}`,
+  'semaphore-stag': (p) => `
+    <path d="M40 44 L34 16 M34 26 L22 20 M36 34 L26 32 M60 44 L66 16 M66 26 L78 20 M64 34 L74 32" stroke="${p.k}" stroke-width="4" stroke-linecap="round"/>
+    <rect x="16" y="14" width="12" height="7" rx="2" fill="${p.sil ? p.k : '#d93a2b'}" stroke="${p.k}" stroke-width="1.6" transform="rotate(-20 22 18)"/>
+    <rect x="72" y="14" width="12" height="7" rx="2" fill="${p.sil ? p.k : '#3aa35a'}" stroke="${p.k}" stroke-width="1.6" transform="rotate(20 78 18)"/>
+    ${p.sil ? '' : `<circle cx="22" cy="18" r="2" fill="#fff"/><circle cx="78" cy="18" r="2" fill="#fff"/><circle cx="22" cy="18" r="7" fill="#ff5a3d" opacity=".3"/>`}
+    <path d="M30 70 Q28 54 42 52 L62 52 Q78 54 76 70 Q74 80 62 80 L44 80 Q32 80 30 70 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M38 80 L36 96 M48 80 L48 96 M60 80 L62 96 M70 78 L72 94" stroke="${p.k}" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M40 54 Q38 40 50 38 Q62 40 60 54 Q56 62 50 62 Q44 62 40 54 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <ellipse cx="50" cy="56" rx="6" ry="4" fill="${p.sil ? p.k : p.b}"/>
+    ${eye(p, 45, 48, 2.6)}${eye(p, 55, 48, 2.6)}${shine(p, 40, 64, 6, 3, -10)}
+    ${p.sil ? '' : `<path d="M34 66 h40" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 4" opacity=".7"/>`}`,
+  'marquee-kirin': (p) => `
+    ${p.sil ? '' : `<circle cx="50" cy="52" r="44" fill="#ffd36b" opacity=".18"/>`}
+    <path d="M22 76 Q20 52 40 48 L66 44 Q82 44 82 60 Q82 76 66 78 L36 80 Q24 80 22 76 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M30 80 L26 96 M42 80 L42 96 M60 78 L62 96 M72 76 L76 92" stroke="${p.k}" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M66 46 Q70 24 82 18 Q94 18 92 30 Q90 40 80 44 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M82 18 L86 4 L88 18" fill="${p.sil ? p.k : '#fff6d2'}" stroke="${p.k}" stroke-width="2"/>
+    <path d="M20 66 Q6 60 8 44 Q16 54 22 54" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2.2"/>
+    ${p.sil ? '' : `<g>${[[30, 56], [38, 52], [46, 50], [54, 48], [62, 47], [70, 40], [74, 32], [78, 26], [12, 48], [16, 56]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.2" fill="#fff6c2" stroke="${p.k}" stroke-width="1"/><circle cx="${x}" cy="${y}" r="6" fill="#ffd36b" opacity="${i % 2 ? 0.35 : 0.2}"/>`).join('')}</g>`}
+    ${p.sil ? '' : `<rect x="32" y="62" width="40" height="10" rx="2" fill="#2b2419"/><text x="52" y="70" font-size="7" font-weight="800" font-family="system-ui,sans-serif" fill="#ffd36b" text-anchor="middle">TONIGHT</text>`}
+    ${eye(p, 84, 28, 2.6)}`,
+  'moonwell-whale': (p) => `
+    ${p.sil ? '' : `<circle cx="50" cy="48" r="44" fill="#cfe0ff" opacity=".25"/><ellipse cx="50" cy="86" rx="44" ry="8" fill="#3c5a8a" opacity=".55"/><g fill="none" stroke="#e4ecff" stroke-width="1.4" opacity=".8"><ellipse cx="50" cy="86" rx="30" ry="4"/><ellipse cx="50" cy="86" rx="40" ry="6"/></g>`}
+    <path d="M10 60 Q12 34 44 32 Q74 30 84 48 Q86 62 74 72 Q50 84 24 76 Q10 72 10 60 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M82 52 Q96 40 96 28 Q88 36 84 38 Q86 30 80 22 Q78 38 82 52 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M14 64 Q40 76 70 66 Q60 80 30 76 Q18 72 14 64 Z" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="1.8"/>
+    ${p.sil ? '' : `<g stroke="${p.B}" stroke-width="1.2" opacity=".8"><path d="M20 70 h44 M24 74 h36"/></g><circle cx="44" cy="40" r="7" fill="#fff8d8" opacity=".9"/><circle cx="47" cy="38" r="6" fill="${p.A}" opacity=".9"/>${Array.from({ length: 6 }, (_, i) => `<circle cx="${20 + i * 11}" cy="${46 + (i % 2) * 6}" r="1.2" fill="#fff" opacity=".8"/>`).join('')}`}
+    <path d="M38 32 q-2 -10 4 -16 M44 30 q2 -12 10 -16" stroke="${p.sil ? p.k : '#e4ecff'}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    ${eye(p, 24, 56, 2.8)}
+    ${p.sil ? '' : `<path d="M14 62 q5 3 10 1" stroke="${p.k}" stroke-width="1.6" fill="none"/>`}`,
+  hollowheart: (p) => `
+    ${p.sil ? '' : `<circle cx="50" cy="50" r="44" fill="#e8f0c8" opacity=".35"/>`}
+    <path d="M18 92 Q14 50 30 30 Q50 10 70 30 Q86 50 82 92 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M22 40 L14 18 L32 30 M78 40 L86 18 L68 30" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<g fill="none" stroke="${shade(p.A, -0.35)}" stroke-width="1.6"><path d="M26 60 q4 14 0 28 M74 60 q-4 14 0 28 M34 52 q-2 18 2 36 M66 52 q2 18 -2 36"/></g>`}
+    <circle cx="38" cy="44" r="11" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2.2"/><circle cx="62" cy="44" r="11" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" stroke-width="2.2"/>
+    ${eye(p, 38, 44, 5)}${eye(p, 62, 44, 5)}
+    <path d="M46 52 L50 60 L54 52 Z" fill="${p.sil ? p.k : '#d9a83a'}" stroke="${p.k}" stroke-width="1.6"/>
+    <ellipse cx="50" cy="74" rx="10" ry="13" fill="${p.sil ? p.k : '#3d2a17'}" stroke="${p.k}" stroke-width="2"/>
+    ${p.sil ? '' : `<circle cx="50" cy="76" r="4" fill="#ffd36b"/><circle cx="50" cy="76" r="8" fill="#ffd36b" opacity=".3"/><g fill="#7aa64a" stroke="${p.k}" stroke-width="1">${[[24, 26], [76, 26], [50, 16]].map(([x, y]) => `<path d="M${x} ${y} q6 -8 10 0 q-4 6 -10 0"/>`).join('')}</g>`}`,
+  'junction-phoenix': (p) => `
+    ${p.sil ? '' : `<circle cx="50" cy="46" r="42" fill="#ffb347" opacity=".2"/>`}
+    <path d="M50 54 L10 26 Q18 46 14 56 Q30 52 42 62 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M50 54 L90 26 Q82 46 86 56 Q70 52 58 62 Z" fill="${p.a}" stroke="${p.k}" ${S}/>
+    ${p.sil ? '' : `<path d="M16 34 L40 52 M84 34 L60 52 M18 46 L40 58 M82 46 L60 58" stroke="#fff0c2" stroke-width="1.6"/>`}
+    <path d="M44 62 L34 94 L46 82 L50 96 L54 82 L66 94 L56 62 Z" fill="${p.sil ? p.k : p.b}" stroke="${p.k}" ${S}/>
+    <ellipse cx="50" cy="52" rx="11" ry="14" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <circle cx="50" cy="32" r="9" fill="${p.a}" stroke="${p.k}" ${S}/>
+    <path d="M46 24 L42 10 L50 20 L54 6 L56 22" fill="${p.sil ? p.k : '#fff0c2'}" stroke="${p.k}" stroke-width="1.8"/>
+    <path d="M56 32 L64 34 L56 37 Z" fill="${p.sil ? p.k : '#5a4630'}" stroke="${p.k}" stroke-width="1.4"/>
+    ${eye(p, 52, 30, 2.2)}
+    ${p.sil ? '' : `<g stroke="#ffe58a" stroke-width="2" stroke-linecap="round">${[[20, 80], [80, 78], [30, 14], [72, 12], [12, 64], [88, 62]].map(([x, y]) => `<path d="M${x} ${y} l2 -6 m-2 6 l-4 -3"/>`).join('')}</g><path d="M0 8 L100 4" stroke="${p.k}" stroke-width="1.6"/>`}`,
 };
 
 /** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */

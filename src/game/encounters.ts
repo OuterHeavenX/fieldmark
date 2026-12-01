@@ -9,7 +9,7 @@ import {
 } from '../shared/core';
 import type { Phase } from '../shared/basePool';
 import { BASE_POOL } from '../shared/basePool';
-import { HABITAT_POOL, NEUTRAL_SURVEY_EXTRA, SPECIES_BY_ID, type Habitat } from '../data/species';
+import { HABITAT_POOL, MYTHIC_BY_HABITAT, MYTHIC_CHANCE_SURVEY, MYTHIC_CHANCE_TERRAIN, NEUTRAL_SURVEY_EXTRA, SPECIES_BY_ID, type Habitat } from '../data/species';
 import { chapterLeads } from './chapter';
 import { cellHash, claimKey, type Profile, type SurveyRecord } from './profile';
 
@@ -55,7 +55,9 @@ export function terrainLeads(c: Cell, win: number, tzOffsetMin: number, habitat:
   const phase = phaseOfHour(localHourOfWindow(win, tzOffsetMin));
   return TERRAIN_SLOTS.map((slot) => {
     const rng = mulberry32(fnv1a('fm1t|' + key + '|' + slot + '|' + win + '|' + habitat));
-    const speciesId = pickFrom(HABITAT_POOL[habitat], phase, rng());
+    let speciesId = pickFrom(HABITAT_POOL[habitat], phase, rng());
+    const mythic = SPECIES_BY_ID[MYTHIC_BY_HABITAT[habitat]];
+    if (mythic.phases.includes(phase) && hashFloat('mythic', key, slot, win) < MYTHIC_CHANCE_TERRAIN) speciesId = mythic.id;
     const fx = 0.15 + rng() * 0.7, fy = 0.15 + rng() * 0.7;
     const tier = SPECIES_BY_ID[speciesId].tier;
     const difficulty = Math.min(3, tier + (rng() > 0.8 ? 1 : 0)) as 1 | 2 | 3;
@@ -102,13 +104,13 @@ export function buildSignals(o: BuildOpts): Signal[] {
     }
     for (const l of terrainLeads(c, win, o.tzOffsetMin, hab)) {
       const ll = leadLatLon(l, c);
-      push({ id: l.id, speciesId: l.speciesId, difficulty: l.difficulty, kind: 'terrain', ...ll, guided: false, lead: null, clue: speciesClue(l.speciesId), chime: l.speciesId === 'fogloom', habitat: hab });
+      push({ id: l.id, speciesId: l.speciesId, difficulty: l.difficulty, kind: 'terrain', ...ll, guided: false, lead: null, clue: speciesClue(l.speciesId), chime: SPECIES_BY_ID[l.speciesId].tier >= 3, habitat: hab });
     }
     const h = cellHash(ck);
     for (const s of o.profile.surveys) {
       if (s.cellHash !== h || s.window !== win) continue;
       const ll = leadLatLon(s, c);
-      push({ id: `s:${ck}:${s.window}:${s.n}`, speciesId: s.speciesId, difficulty: s.difficulty, kind: 'survey', ...ll, guided: false, lead: null, clue: speciesClue(s.speciesId), chime: s.speciesId === 'fogloom', habitat: SPECIES_BY_ID[s.speciesId].habitat });
+      push({ id: `s:${ck}:${s.window}:${s.n}`, speciesId: s.speciesId, difficulty: s.difficulty, kind: 'survey', ...ll, guided: false, lead: null, clue: speciesClue(s.speciesId), chime: SPECIES_BY_ID[s.speciesId].tier >= 3, habitat: SPECIES_BY_ID[s.speciesId].habitat });
     }
   }
   chapterLeads(o.profile).forEach((l, i) => {
@@ -133,7 +135,11 @@ export function makeSurvey(p: Profile, c: Cell, now: number, tzOffsetMin: number
   const phase = phaseOfHour(localHourOfWindow(win, tzOffsetMin));
   const base = BASE_POOL.map((b) => ({ id: b.id, w: b.w }));
   const pool = habitat === 'neutral' ? [...base, ...NEUTRAL_SURVEY_EXTRA] : [...HABITAT_POOL[habitat], ...base];
-  const speciesId = pickFrom(pool, phase, rng());
+  let speciesId = pickFrom(pool, phase, rng());
+  if (habitat !== 'neutral') {
+    const mythic = SPECIES_BY_ID[MYTHIC_BY_HABITAT[habitat]];
+    if (mythic.phases.includes(phase) && rng() < MYTHIC_CHANCE_SURVEY) speciesId = mythic.id;
+  }
   const rec: SurveyRecord = { cellHash: h, window: win, n, speciesId, fx: 0.25 + rng() * 0.5, fy: 0.25 + rng() * 0.5, difficulty: Math.min(3, SPECIES_BY_ID[speciesId].tier) as 1 | 2 | 3 };
   p.surveys.push(rec);
   p.lastSurveyAt = now;

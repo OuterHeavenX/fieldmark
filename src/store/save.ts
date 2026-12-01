@@ -40,6 +40,7 @@ function validProfile(p: any, mode: Mode): string | null {
   if (!p.claims || typeof p.claims !== 'object' || !Object.values(p.claims).every((w) => isNum(w, 0))) return 'bad claims';
   if (!p.chapter || !isNum(p.chapter.step, 0, 7) || !isNum(p.chapter.clues, 0, 3)) return 'bad chapter';
   if (!Array.isArray(p.surveys)) return 'bad surveys';
+  for (const k of ['ap', 'jars', 'gilded', 'residue'] as const) if (p[k] !== undefined && !isNum(p[k], 0, 9999)) return 'bad ' + k;
   if (p.battle !== null && !isValidBattle(p.battle)) return 'bad battle state';
   // Privacy guard: refuse anything that looks like raw coordinates.
   const text = JSON.stringify(p);
@@ -71,6 +72,13 @@ function migrate(s: SaveFile): SaveFile {
     if (!p) continue;
     for (const a of BASE_ABILITIES) if (!p.unlocked.includes(a as AbilityId)) p.unlocked.push(a);
     p.totals ??= { captures: 0, battles: 0 };
+    // v1.2 economy fields (older saves): full AP, a starting kit of jars
+    if (typeof p.ap !== 'number') { p.ap = 10; p.apAt = Date.now(); }
+    if (typeof p.jars !== 'number') p.jars = 5;
+    p.gilded ??= 0;
+    p.residue ??= 0;
+    p.lastRestockDay ??= -1;
+    if (p.battle && typeof p.battle.jars !== 'number') { p.battle.jars = p.jars; p.battle.gilded = p.gilded; }
     p.demoPos ??= { x: 0, y: 0 };
   }
   return { ...s, schema: SCHEMA };

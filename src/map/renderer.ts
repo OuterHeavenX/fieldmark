@@ -1,7 +1,7 @@
 /** Compact canvas renderer with a subdued field-journal palette and bright signals. */
 import type { MapFeature } from './types';
 
-export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean; icon?: HTMLImageElement | null; variant?: boolean }
+export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean; icon?: HTMLImageElement | null; variant?: boolean; rarity?: number }
 
 const PAL = {
   paper: '#efe6d0', urban: '#e7dcc2', green: '#c5d49f', greenHatch: '#a9bd7c', water: '#9cc2cb', waterEdge: '#6f9aa6',
@@ -168,6 +168,16 @@ export class MapRenderer {
       c.fillStyle = grd; c.beginPath(); c.arc(x, y, rr + 8, 0, Math.PI * 2); c.fill();
       const icon = s.icon && s.icon.complete && s.icon.naturalWidth ? s.icon : null;
       const R = icon ? 15 : 10;
+      if ((s.rarity ?? 1) >= 3) {
+        const mythic = s.rarity === 5;
+        c.save();
+        c.globalAlpha = a * (0.6 + pulse * 0.4);
+        c.strokeStyle = mythic ? '#e7a514' : '#2e6fd1'; c.lineWidth = mythic ? 4 : 3;
+        c.setLineDash(mythic ? [] : [5, 4]);
+        c.beginPath(); c.arc(x, y, R + 6 + pulse * 3, 0, Math.PI * 2); c.stroke();
+        if (mythic) { c.strokeStyle = '#fff3b0'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R + 11 + pulse * 4, 0, Math.PI * 2); c.stroke(); }
+        c.restore();
+      }
       c.globalAlpha = a;
       c.lineWidth = s.selected ? 4 : 2.5; c.strokeStyle = s.selected ? '#1d1a14' : '#2a2418';
       c.fillStyle = icon ? '#fbf6e8' : s.color;

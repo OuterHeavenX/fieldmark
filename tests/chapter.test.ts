@@ -2,13 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { chapterLeads, onEquip, onSurvey, resolveBattle } from '../src/game/chapter';
 import { buildSignals } from '../src/game/encounters';
 import { claimKey, equip, newProfile, type Profile } from '../src/game/profile';
+import { craft } from '../src/game/economy';
 import { cellOf, timeWindow } from '../src/shared/core';
 import { playBattle, spendPoints, start } from './sim';
 
+/** Grind: disperse ordinary signals for Residue and craft jars until we have enough. */
+let grinds = 0;
+function ensureJars(p: Profile, now: number, need = 2) {
+  let w = 0;
+  while (p.jars + p.gilded < need && w < 40) {
+    const sigs = buildSignals({ lat: 12.3456, lon: -38.7654, cell: cellOf(12.3456, -38.7654), now: now + w * 3600_000, tzOffsetMin: 0, habitatOf: () => 'neutral', profile: p });
+    const s = sigs.find((x) => x.kind === 'base');
+    if (!s) { w++; continue; }
+    const r = playBattle(start(p, { key: s.key, speciesId: s.speciesId, difficulty: s.difficulty }), { disperse: true });
+    resolveBattle(p, r.b, now, timeWindow(now + w * 3600_000));
+    grinds++;
+    while (craft(p, 'jar').ok) { /* craft all we can */ }
+  }
+}
+
 function playLead(p: Profile, now: number, opts = {}) {
+  ensureJars(p, now);
   const lead = chapterLeads(p)[0];
   let res;
   for (let attempt = 0; attempt < 6; attempt++) {
+    ensureJars(p, now);
     const r = playBattle(start(p, { key: claimKey(lead.id), speciesId: lead.speciesId, difficulty: lead.difficulty, guided: lead.guided, lead: lead.id }), opts);
     res = resolveBattle(p, r.b, now, timeWindow(now));
     if (r.b.outcome === 'captured') return { turns: r.turns, res, attempts: attempt + 1 };
@@ -69,6 +87,7 @@ describe('Chapter 1 — complete from fresh state with no terrain data (any loca
       const sigs2 = buildSignals({ lat: 12.3456, lon: -38.7654, cell: cellOf(12.3456, -38.7654), now, tzOffsetMin: 0, habitatOf: () => 'neutral', profile: p });
       const target = sigs2.find((s) => s.kind !== 'chapter' && !(p.guide[s.speciesId]?.state === 'cataloged'));
       if (!target) { now += 3600_000; hours++; continue; }
+      ensureJars(p, now);
       const r = playBattle(start(p, { key: target.key, speciesId: target.speciesId, difficulty: target.difficulty }));
       turns += r.turns; battles++;
       resolveBattle(p, r.b, now, timeWindow(now));
@@ -88,6 +107,6 @@ describe('Chapter 1 — complete from fresh state with no terrain data (any loca
     expect(p.level).toBeGreaterThanOrEqual(4);
     expect(battles).toBeLessThan(30);
     expect(turns).toBeLessThan(260);
-    console.log(`chapter sim: battles=${battles} turns=${turns} level=${p.level}`);
+    console.log(`chapter sim: battles=${battles} turns=${turns} level=${p.level} jarsLeft=${p.jars} gilded=${p.gilded} residue=${p.residue} sittings≈${Math.ceil(((battles + grinds) * 1.6) / 10)} grinds=${grinds}`);
   });
 });

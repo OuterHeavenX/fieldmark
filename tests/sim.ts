@@ -2,7 +2,7 @@ import { act, captureOdds, companionReady, createBattle, inBand, intentAt, useCo
 import { type Profile, snapshot, unlock, spendAttr } from '../src/game/profile';
 
 /** A reasonable scripted player used by tests to play encounters end-to-end. */
-export function playBattle(b: BattleState, opts: { needAttunes?: number; needCompanions?: number } = {}): { b: BattleState; turns: number } {
+export function playBattle(b: BattleState, opts: { needAttunes?: number; needCompanions?: number; disperse?: boolean } = {}): { b: BattleState; turns: number } {
   let turns = 0;
   while (!b.outcome && turns < 60) {
     const it = intentAt(b);
@@ -27,7 +27,11 @@ export function playBattle(b: BattleState, opts: { needAttunes?: number; needCom
     else if ((b.steady < 2 || needA) && canUse(b, 'attune').ok) id = 'attune';
     else if (needA || needC) id = 'brace';
     else if (captureOdds(b).p < 0.55 && canUse(b, 'attune').ok) id = 'attune';
-    else id = 'bind';
+    else if (opts.disperse && canUse(b, 'disperse').ok) id = 'disperse';
+    else if (canUse(b, 'bind').ok) id = 'bind';
+    else if (canUse(b, 'bind-gilded').ok) id = 'bind-gilded';
+    else if (canUse(b, 'disperse').ok) id = 'disperse';
+    else id = 'brace';
     b = act(b, id).state;
     turns++;
   }
@@ -46,5 +50,5 @@ export function spendPoints(p: Profile) {
 }
 
 export function start(p: Profile, s: { key: string; speciesId: string; difficulty: 1 | 2 | 3; guided?: boolean; lead?: string | null }) {
-  return createBattle({ ...s, player: snapshot(p), companions: p.companions, nonce: p.nonce });
+  return createBattle({ ...s, player: snapshot(p), companions: p.companions, nonce: p.nonce, jars: p.jars, gilded: p.gilded });
 }

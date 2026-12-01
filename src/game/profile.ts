@@ -46,6 +46,14 @@ export interface Profile {
   nonce: number;
   demoPos: { x: number; y: number };
   totals: { captures: number; battles: number };
+  /** Action Points (see economy.ts) */
+  ap: number;
+  apAt: number;
+  /** Capture devices and crafting material */
+  jars: number;
+  gilded: number;
+  residue: number;
+  lastRestockDay: number;
 }
 
 export const BASE_ABILITIES: AbilityId[] = ['probe', 'brace', 'attune', 'bind'];
@@ -65,6 +73,7 @@ export function newProfile(mode: Mode, now: number): Profile {
     hp: 0, hpAt: now, recoverUntil: 0, guide: {}, companions: [], claims: {},
     chapter: { step: 0, clues: 0, a1: false, a2: 0, a3: false, echoes: 0, completedAt: null },
     surveys: [], lastSurveyAt: 0, battle: null, nonce: 1, demoPos: { x: 0, y: 0 }, totals: { captures: 0, battles: 0 },
+    ap: 10, apAt: now, jars: 5, gilded: 0, residue: 0, lastRestockDay: -1,
   };
   p.hp = maxHp(p);
   return p;
@@ -102,6 +111,7 @@ export function addXp(p: Profile, amount: number): { levels: number } {
     p.xp -= xpToNext(p.level);
     p.level++;
     p.skillPoints++;
+    p.jars++;
     levels++;
   }
   return { levels };
@@ -110,6 +120,7 @@ export function addXp(p: Profile, amount: number): { levels: number } {
 export function captureXp(speciesId: string, difficulty: number, duplicate: boolean): number {
   const sp = SPECIES_BY_ID[speciesId];
   if (sp.tier === 4) return 120;
+  if (sp.tier === 5) return duplicate ? 75 : 150;
   const base = 15 + 10 * sp.tier + 5 * (difficulty - 1);
   return duplicate ? Math.round(base / 2) : base;
 }
