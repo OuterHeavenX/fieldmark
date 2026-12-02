@@ -9,7 +9,8 @@ import {
 } from '../shared/core';
 import type { Phase } from '../shared/basePool';
 import { BASE_POOL } from '../shared/basePool';
-import { HABITAT_POOL, MYTHIC_BY_HABITAT, MYTHIC_CHANCE_SURVEY, MYTHIC_CHANCE_TERRAIN, NEUTRAL_SURVEY_EXTRA, SPECIES_BY_ID, type Habitat } from '../data/species';
+import { HABITAT_POOL, LEGENDARY_BY_HABITAT, LEGENDARY_CHANCE, ULTRA_BY_HABITAT, MYTHIC_CHANCE_SURVEY, MYTHIC_CHANCE_TERRAIN, NEUTRAL_SURVEY_EXTRA, SPECIES_BY_ID, type Habitat, type LegendaryCondition } from '../data/species';
+import { WINDOW_MS } from '../shared/core';
 import { chapterLeads } from './chapter';
 import { cellHash, claimKey, type Profile, type SurveyRecord } from './profile';
 
@@ -56,13 +57,39 @@ export function terrainLeads(c: Cell, win: number, tzOffsetMin: number, habitat:
   return TERRAIN_SLOTS.map((slot) => {
     const rng = mulberry32(fnv1a('fm1t|' + key + '|' + slot + '|' + win + '|' + habitat));
     let speciesId = pickFrom(HABITAT_POOL[habitat], phase, rng());
-    const mythic = SPECIES_BY_ID[MYTHIC_BY_HABITAT[habitat]];
-    if (mythic.phases.includes(phase) && hashFloat('mythic', key, slot, win) < MYTHIC_CHANCE_TERRAIN) speciesId = mythic.id;
+    const ultras = ULTRA_BY_HABITAT[habitat].filter((id) => SPECIES_BY_ID[id].phases.includes(phase));
+    const u = hashFloat('mythic', key, slot, win);
+    if (ultras.length && u < MYTHIC_CHANCE_TERRAIN) speciesId = ultras[Math.floor((u / MYTHIC_CHANCE_TERRAIN) * ultras.length) % ultras.length];
+    const leg = LEGENDARY_BY_HABITAT[habitat];
+    if (SPECIES_BY_ID[leg.id].phases.includes(phase) && legendaryConditionMet(leg.when, win, tzOffsetMin) && hashFloat('legend', key, slot, win) < LEGENDARY_CHANCE) speciesId = leg.id;
     const fx = 0.15 + rng() * 0.7, fy = 0.15 + rng() * 0.7;
     const tier = SPECIES_BY_ID[speciesId].tier;
     const difficulty = Math.min(3, tier + (rng() > 0.8 ? 1 : 0)) as 1 | 2 | 3;
     return { id: `t:${key}:${slot}:${win}`, speciesId, fx, fy, difficulty, phase };
   });
+}
+
+/** Moon phase 0..1 (0 = new, 0.5 = full), from a reference new moon (2000-01-06 18:14 UTC). */
+export function moonPhase(ms: number): number {
+  const days = (ms - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000;
+  const p = (days / 29.530588853) % 1;
+  return p < 0 ? p + 1 : p;
+}
+
+/** Real-world conditions for Legendaries, evaluated at the start of the hourly window (local time). */
+export function legendaryConditionMet(when: LegendaryCondition, win: number, tzOffsetMin: number): boolean {
+  const ms = win * WINDOW_MS;
+  const local = ms + tzOffsetMin * 60_000;
+  const day = Math.floor(local / 86_400_000);
+  const weekday = ((day + 4) % 7 + 7) % 7; // 0 Sunday … 6 Saturday
+  const hour = Math.floor((((local % 86_400_000) + 86_400_000) % 86_400_000) / 3_600_000);
+  const moon = moonPhase(ms);
+  switch (when) {
+    case 'weekend-night': return ((weekday === 5 || weekday === 6) && hour >= 20) || ((weekday === 6 || weekday === 0) && hour < 5);
+    case 'weekend-dawn': return weekday === 6 || weekday === 0;
+    case 'full-moon': return moon > 0.44 && moon < 0.56;
+    case 'new-moon': return moon < 0.06 || moon > 0.94;
+  }
 }
 
 export function speciesClue(speciesId: string): string {
@@ -137,8 +164,9 @@ export function makeSurvey(p: Profile, c: Cell, now: number, tzOffsetMin: number
   const pool = habitat === 'neutral' ? [...base, ...NEUTRAL_SURVEY_EXTRA] : [...HABITAT_POOL[habitat], ...base];
   let speciesId = pickFrom(pool, phase, rng());
   if (habitat !== 'neutral') {
-    const mythic = SPECIES_BY_ID[MYTHIC_BY_HABITAT[habitat]];
-    if (mythic.phases.includes(phase) && rng() < MYTHIC_CHANCE_SURVEY) speciesId = mythic.id;
+    const ultras = ULTRA_BY_HABITAT[habitat].filter((id) => SPECIES_BY_ID[id].phases.includes(phase));
+    const u = rng();
+    if (ultras.length && u < MYTHIC_CHANCE_SURVEY) speciesId = ultras[n % ultras.length];
   }
   const rec: SurveyRecord = { cellHash: h, window: win, n, speciesId, fx: 0.25 + rng() * 0.5, fy: 0.25 + rng() * 0.5, difficulty: Math.min(3, SPECIES_BY_ID[speciesId].tier) as 1 | 2 | 3 };
   p.surveys.push(rec);

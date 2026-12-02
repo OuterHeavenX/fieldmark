@@ -4,10 +4,10 @@
  * Pure functions over the Profile; the app persists after each call.
  *
  *   AP max      = 10 + floor(level / 2)          regen 1 AP every 6 minutes (≈ 1 h to full)
- *   AP cost     = Common 1 · Uncommon 2 · Rare 3 · Mythic 4 · chapter lead 1 · first lead free
+ *   AP cost     = Common 1 · Uncommon 2 · Rare 3 · Ultra Rare 4 · Legendary 5 · chapter lead 1 · first lead free
  *   Jars        = start with 5; +3 daily restock from day two; +1 per level-up; +1 per assignment
  *   Crafting    = 3 Residue → Field Jar · 8 Residue → Gilded Jar (+15% Bind)
- *   Disperse    = release a Lingerling in the capture band for Residue (Common 2 … Mythic 10)
+ *   Disperse    = release a Lingerling in the capture band for Residue (Common 2 … Legendary 15)
  */
 import { SPECIES_BY_ID } from '../data/species';
 import type { Profile } from './profile';
@@ -50,7 +50,7 @@ export function encounterCost(speciesId: string, lead: string | null): number {
   if (lead === 'ch:moth') return 0;
   if (lead) return 1;
   const t = SPECIES_BY_ID[speciesId]?.tier ?? 1;
-  return t === 5 ? 4 : t === 4 ? 2 : t;
+  return t === 6 ? 5 : t === 5 ? 4 : t === 4 ? 2 : t;
 }
 
 export function spendAp(p: Profile, cost: number, now: number): boolean {
@@ -85,7 +85,7 @@ export function dailyRestock(p: Profile, now: number, tzOffsetMin: number): numb
 
 export function residueFor(speciesId: string): number {
   const t = SPECIES_BY_ID[speciesId]?.tier ?? 1;
-  return [0, 2, 3, 5, 6, 10][t];
+  return [0, 2, 3, 5, 6, 10, 15][t];
 }
 
 export function craft(p: Profile, kind: 'jar' | 'gilded'): { ok: boolean; why?: string } {
@@ -100,7 +100,7 @@ export function craft(p: Profile, kind: 'jar' | 'gilded'): { ok: boolean; why?: 
 // ---------------------------------------------------------------- Coins & the Field Supply Shop
 /**
  * Coins are an in-game currency only (no real money). Earned by playing:
- *   capture  = 10 × rarity tier (Mythic 120, chapter boss 100), +50% if Gleaming, half for duplicates
+ *   capture  = 10 × rarity tier (Ultra Rare 120, Legendary 250, chapter boss 100), +50% if Gleaming, half for duplicates
  *   disperse = 6 × rarity tier          level-up = +25 each      assignment = +50     chapter = +200
  *   daily supplies = +20 (with the jar restock, from day two)    sell Residue = 5 each
  */
@@ -113,19 +113,20 @@ export interface ShopItem { id: 'jar' | 'jar5' | 'gilded' | 'thermos'; name: str
 export const SHOP: ShopItem[] = [
   { id: 'jar', name: 'Field Jar', icon: '🫙', price: 30, text: 'One capture attempt.' },
   { id: 'jar5', name: 'Jar Crate (×5)', icon: '📦', price: 135, text: 'Five Field Jars — save 15 coins.' },
-  { id: 'gilded', name: 'Gilded Jar', icon: '✨', price: 120, text: '+15% to a Bind. For Rares and Mythics.' },
+  { id: 'gilded', name: 'Gilded Jar', icon: '✨', price: 120, text: '+15% to a Bind. For Rares and rarer.' },
   { id: 'thermos', name: 'Thermos of Tea', icon: '☕', price: 60, text: `+${THERMOS_AP} AP. One per day.` },
 ];
 
 export function coinsForCapture(speciesId: string, duplicate: boolean, gleaming: boolean): number {
   const t = SPECIES_BY_ID[speciesId]?.tier ?? 1;
-  let c = t === 5 ? 120 : t === 4 ? 100 : 10 * t;
+  let c = t === 6 ? 250 : t === 5 ? 120 : t === 4 ? 100 : 10 * t;
   if (duplicate) c = Math.round(c / 2);
   if (gleaming) c = Math.round(c * 1.5);
   return c;
 }
 export function coinsForDisperse(speciesId: string): number {
-  return 6 * (SPECIES_BY_ID[speciesId]?.tier ?? 1);
+  const t = SPECIES_BY_ID[speciesId]?.tier ?? 1;
+  return t === 6 ? 60 : 6 * t;
 }
 
 /**

@@ -6,33 +6,9 @@
  */
 import { SPECIES_BY_ID } from '../data/species';
 
-const INK = '#2b2419';
+import { INK, shade, eye, shine, blush, glow, S, type P, type Draw } from './kit';
+import { WAVE3 } from './wave3';
 let uidSeq = 0;
-
-interface P {
-  /** body fill (gradient url, or ink in silhouette mode) */ a: string;
-  /** accent fill */ b: string;
-  /** raw colors */ A: string; B: string;
-  k: string;
-  sil: boolean;
-  u: string;
-}
-
-type Draw = (p: P) => string;
-
-function shade(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (c: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
-  const r = f((n >> 16) & 255), g = f((n >> 8) & 255), bl = f(n & 255);
-  return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
-}
-
-const eye = (p: P, x: number, y: number, r = 3) => p.sil ? '' :
-  `<circle cx="${x}" cy="${y}" r="${r}" fill="${p.k}"/><circle cx="${x - r * 0.35}" cy="${y - r * 0.35}" r="${Math.max(0.8, r * 0.38)}" fill="#fff"/>`;
-const shine = (p: P, x: number, y: number, rx: number, ry: number, rot = -25) => p.sil ? '' :
-  `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity=".38" transform="rotate(${rot} ${x} ${y})"/>`;
-const blush = (p: P, x: number, y: number) => p.sil ? '' : `<ellipse cx="${x}" cy="${y}" rx="3.2" ry="2" fill="#ff7a7a" opacity=".45"/>`;
-const S = 'stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"';
 
 const ART: Record<string, Draw> = {
   // ------------------------------------------------------------------ wave 1
@@ -315,23 +291,36 @@ const ART: Record<string, Draw> = {
 /** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */
 const VARIANT_SHIFT = 150;
 
-export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean } = {}): string {
+export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean } = {}): string {
   const sp = SPECIES_BY_ID[id];
   const sil = !!opts.silhouette;
-  const draw = ART[id];
+  const draw = ART[id] ?? WAVE3[id];
   const [A, B] = sp?.colors ?? ['#999999', '#dddddd'];
   const u = 'c' + (++uidSeq).toString(36);
+  const size = opts.size ?? 96;
+  const flat = sil || opts.flat || size < 40;
+  const tier = sp?.tier ?? 1;
+  const aura = !sil && (opts.aura ?? size >= 80) && (tier >= 3 && tier !== 4 || !!sp?.evolvedFrom);
+  const auraColor = sp?.evolvedFrom ? '#ff9a5a' : tier === 6 ? '#ffc93a' : tier === 5 ? '#d65bd0' : '#5b8cff';
   const p: P = { a: sil ? INK : `url(#ga-${u})`, b: sil ? INK : `url(#gb-${u})`, A, B, k: INK, sil, u };
   const label = sil ? 'Unknown Lingerling silhouette' : (opts.variant ? 'Gleaming ' : '') + (sp?.name ?? 'Lingerling');
   const defs = sil ? '' : `<defs>
     <radialGradient id="ga-${u}" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="${shade(A, 0.45)}"/><stop offset=".55" stop-color="${A}"/><stop offset="1" stop-color="${shade(A, -0.28)}"/></radialGradient>
     <radialGradient id="gb-${u}" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="${B}"/><stop offset="1" stop-color="${shade(B, -0.18)}"/></radialGradient>
     ${opts.variant ? `<filter id="gv-${u}"><feColorMatrix type="hueRotate" values="${VARIANT_SHIFT}"/></filter>` : ''}
+    ${flat ? '' : `<filter id="vol-${u}" x="-8%" y="-8%" width="116%" height="116%">
+      <feOffset in="SourceAlpha" dx="-3" dy="-4" result="o1"/><feGaussianBlur in="o1" stdDeviation="2.4" result="b1"/>
+      <feComposite in="SourceAlpha" in2="b1" operator="out" result="e1"/><feFlood flood-color="#1d140a" flood-opacity=".3"/><feComposite in2="e1" operator="in" result="sh"/>
+      <feOffset in="SourceAlpha" dx="2.2" dy="2.6" result="o2"/><feGaussianBlur in="o2" stdDeviation="1.5" result="b2"/>
+      <feComposite in="SourceAlpha" in2="b2" operator="out" result="e2"/><feFlood flood-color="#fffdf4" flood-opacity=".42"/><feComposite in2="e2" operator="in" result="hl"/>
+      <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sh"/><feMergeNode in="hl"/></feMerge></filter>`}
+    ${aura ? `<radialGradient id="au-${u}" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="${auraColor}" stop-opacity=".55"/><stop offset="1" stop-color="${auraColor}" stop-opacity="0"/></radialGradient>` : ''}
   </defs>`;
   const ground = opts.shadow === false ? '' : `<ellipse cx="50" cy="95" rx="30" ry="3.6" fill="${INK}" opacity="${sil ? 0.12 : 0.18}"/>`;
   const sparkles = opts.variant && !sil ? `<g fill="#fff6c2" stroke="#e0b53a" stroke-width=".8">${[[14, 14, 4], [86, 22, 3], [80, 80, 3.5], [10, 62, 2.6]].map(([x, y, r]) => `<path d="M${x} ${y - r * 2} L${x + r * 0.5} ${y - r * 0.5} L${x + r * 2} ${y} L${x + r * 0.5} ${y + r * 0.5} L${x} ${y + r * 2} L${x - r * 0.5} ${y + r * 0.5} L${x - r * 2} ${y} L${x - r * 0.5} ${y - r * 0.5} Z"/>`).join('')}</g>` : '';
   const body = draw ? draw(p) : '';
-  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${opts.size ?? 96}" height="${opts.size ?? 96}" role="img" aria-label="${label}">${defs}${ground}<g ${sil ? 'opacity="0.85"' : ''} ${opts.variant && !sil ? `filter="url(#gv-${u})"` : ''}>${body}</g>${sparkles}</svg>`;
+  const auraLayer = aura ? `<g class="aura t${sp?.evolvedFrom ? 'e' : tier}"><circle cx="50" cy="52" r="50" fill="url(#au-${u})"/>${tier === 6 ? Array.from({ length: 8 }, (_, i) => `<path d="M50 52 L${(50 + Math.cos((i / 8) * Math.PI * 2) * 60).toFixed(1)} ${(52 + Math.sin((i / 8) * Math.PI * 2) * 60).toFixed(1)} L${(50 + Math.cos((i / 8) * Math.PI * 2 + 0.18) * 60).toFixed(1)} ${(52 + Math.sin((i / 8) * Math.PI * 2 + 0.18) * 60).toFixed(1)} Z" fill="${auraColor}" opacity=".18"/>`).join('') : ''}</g>` : '';
+  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${label}">${defs}${auraLayer}${ground}<g class="body" ${sil ? 'opacity="0.85"' : ''} ${opts.variant && !sil ? `filter="url(#gv-${u})"` : ''}><g ${flat ? '' : `filter="url(#vol-${u})"`}>${body}</g></g>${sparkles}</svg>`;
 }
 
 /** Data URL for drawing a portrait onto the map canvas. */
@@ -340,4 +329,4 @@ export function creatureDataUrl(id: string, silhouette = false): string {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
-export const ART_IDS = Object.keys(ART);
+export const ART_IDS = [...Object.keys(ART), ...Object.keys(WAVE3)];

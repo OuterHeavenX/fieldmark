@@ -80,7 +80,7 @@ export function playerMaxHp(p: PlayerSnapshot): number { return 30 + 6 * p.resol
 export function playerMaxFocus(p: PlayerSnapshot): number { return 6 + Math.floor(p.perception / 2); }
 export function probeDamage(p: PlayerSnapshot): number { return 12 + 4 * p.power + (p.level - 1); }
 export function braceReduction(p: PlayerSnapshot): number { return Math.min(0.9, 0.5 + 0.08 * p.resolve); }
-const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15, 0.22];
+const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15, 0.22, 0.28];
 export const GILDED_BONUS = 0.15;
 
 export function createBattle(opts: {
@@ -113,7 +113,7 @@ export function intentAt(b: BattleState, offset = 0): Intent {
 
 export function forecastDepth(b: BattleState): number {
   let n = 1;
-  if (b.companions.includes('porchlight-moth')) n = 2;
+  if (b.companions.includes('porchlight-moth') || b.companions.includes('lampwright-moth')) n = 2;
   if (b.readAhead > 0) n = 3;
   return n;
 }
@@ -156,7 +156,7 @@ export function companionReady(b: BattleState, cid: string): { ok: boolean; why?
   if ((b.cooldowns[cid] ?? 0) > 0) return { ok: false, why: `Ready in ${b.cooldowns[cid]}` };
   if (b.companionUsedTurn === b.turn) return { ok: false, why: 'One companion per turn' };
   const it = intentAt(b);
-  if (cid === 'crosswalk-choir' && it.kind !== 'charge' && it.kind !== 'release') return { ok: false, why: 'Nothing charging' };
+  if ((cid === 'crosswalk-choir' || cid === 'boulevard-choir') && it.kind !== 'charge' && it.kind !== 'release') return { ok: false, why: 'Nothing charging' };
   return { ok: true };
 }
 
@@ -182,6 +182,7 @@ export function useCompanion(prev: BattleState, cid: string): { state: BattleSta
   switch (cid) {
     case 'porchlight-moth': b.bindBonus.push({ label: 'Lantern Read', value: 0.12, turns: 1 }); break;
     case 'crosswalk-choir': b.interrupt = true; break;
+    case 'boulevard-choir': b.interrupt = true; b.steady = Math.min(3, b.steady + 1); break;
     case 'rainprint': b.slick = true; break;
     case 'railknell': b.tollCharged = true; break;
     case 'rootscript': b.focus = Math.min(b.maxFocus, b.focus + 3); break;

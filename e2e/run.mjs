@@ -116,13 +116,13 @@ try {
     await page.click('#tab-guide');
     await page.waitForSelector('.entry');
     const gtxt = await page.textContent('#v-guide');
-    check('Field Guide shows totals and the new entry', /1<\/b>\/30/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
+    check('Field Guide shows totals and the new entry', /1<\/b>\/53/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
     await page.screenshot({ path: OUT + '06-field-guide.png' });
     await page.click('[data-act="gfilter-s"][data-v="unknown"]');
-    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 29);
+    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 52);
     await page.click('[data-act="gfilter-s"][data-v="all"]');
     await page.click('[data-act="gfilter-h"][data-v="water"]');
-    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 6);
+    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 11);
     await page.click('[data-act="gfilter-h"][data-v="all"]');
     await page.click('[data-act="entry"][data-id="porchlight-moth"]');
     await page.waitForSelector('#modal .panel');
@@ -384,6 +384,42 @@ try {
     const anim = await page.evaluate(() => getComputedStyle(document.querySelector('.arena .art svg')).animationName);
     check('reduced motion disables battle animation', anim === 'none', anim);
     await page.screenshot({ path: OUT + '17-iphone-se-battle.png', fullPage: true });
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 8. Wide screen (iPhone Duo / landscape) + evolution UI
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    await page.waitForTimeout(600);
+    const lay = await page.evaluate(() => { const s = document.querySelector('#sheet').getBoundingClientRect(); const m = document.querySelector('#map').getBoundingClientRect(); return { sheetLeft: s.left, sheetH: s.height, mapW: m.width, overflow: document.documentElement.scrollWidth > innerWidth }; });
+    check('wide screen: signal panel sits beside the map', lay.sheetLeft > 500 && lay.mapW < 700 && lay.sheetH > 500 && !lay.overflow, JSON.stringify(lay));
+    check('wide screen: Daily Requests shown in the panel', !!(await page.$('#sheet .requests')));
+    await page.screenshot({ path: OUT + '20-wide-explore.png' });
+    await page.click('.list .sig');
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle .intent');
+    const cols = await page.evaluate(() => { const c = [...document.querySelectorAll('.battle-grid .bcol')].map((e) => e.getBoundingClientRect()); return c.length === 2 && c[1].left > c[0].right - 2 && Math.abs(c[0].top - c[1].top) < 4; });
+    check('wide screen: battle uses two columns', cols);
+    await page.screenshot({ path: OUT + '21-wide-battle.png' });
+    await page.evaluate(() => { const a = window.__fm; a.p.battle = null; a.p.guide['turnstile-hare'] = { state: 'cataloged', seen: 5, captures: 5, firstSeen: 1, copies: 4 }; a.p.level = 6; a.p.residue = 20; a.p.coins = 400; a.persist(); a.setView('guide'); a.openEntry('turnstile-hare'); });
+    await page.waitForSelector('#modal [data-act="evolve"]');
+    await page.screenshot({ path: OUT + '22-evolution-ready.png' });
+    await page.click('#modal [data-act="evolve"]');
+    await page.waitForSelector('#modal .evo-stage');
+    await page.waitForTimeout(2300);
+    await page.screenshot({ path: OUT + '23-evolved.png' });
+    const ev = await page.evaluate(() => ({ g: window.__fm.p.guide['gatekeeper-hare'], c: window.__fm.p.guide['turnstile-hare'].copies, res: window.__fm.p.residue, coins: window.__fm.p.coins }));
+    check('evolution through the UI creates the evolved form and spends the costs', ev.g && ev.g.state === 'cataloged' && ev.c === 1 && ev.res === 10 && ev.coins === 250, JSON.stringify(ev));
+    await page.click('#modal [data-act="close"]');
+    await page.click('#tab-researcher');
+    await page.waitForSelector('#v-researcher .evo-line');
+    await page.screenshot({ path: OUT + '24-wide-researcher.png' });
+    await page.click('#tab-guide');
+    await page.screenshot({ path: OUT + '25-wide-guide.png' });
     await ctx.close();
   }
 } catch (e) {

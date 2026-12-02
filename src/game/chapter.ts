@@ -6,6 +6,7 @@ import type { BattleState } from './battle';
 import { type Profile, addXp, captureXp, claimKey, maxHp, observe } from './profile';
 import { SPECIES_BY_ID } from '../data/species';
 import { apMax, coinsForCapture, coinsForDisperse, residueFor } from './economy';
+import { trackBattle } from './requests';
 
 export interface ChapterLead { id: string; speciesId: string; difficulty: 1 | 2 | 3; guided: boolean; clue: string }
 
@@ -105,6 +106,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   if (typeof b.jars === 'number') p.jars = Math.max(0, b.jars);
   if (typeof b.gilded === 'number') p.gilded = Math.max(0, b.gilded);
   const done = (res: BattleResult) => {
+    trackBattle(p, b, res.messages);
     if (res.levels > 0) {
       p.ap = Math.max(p.ap, apMax(p)); p.apAt = now;
       res.coins += 25 * res.levels;
@@ -141,12 +143,12 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
     p.hp = 0; p.hpAt = now; p.recoverUntil = now + 30_000;
     r.messages.push('Catch your breath for 30 seconds, then try again. The signal will still be there.');
     advance(p, r);
-    return r;
+    return done(r);
   }
   if (b.outcome !== 'captured') {
     p.hp = Math.max(1, b.hp); p.hpAt = now;
     advance(p, r);
-    return r;
+    return done(r);
   }
   p.hp = maxHp(p); p.hpAt = now; p.recoverUntil = 0;
   if (b.key in p.claims) { r.alreadyClaimed = true; return r; }
@@ -156,6 +158,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   r.duplicate = g.captures > 0;
   r.newCatalog = g.state !== 'cataloged';
   g.state = 'cataloged';
+  g.copies = (g.copies ?? g.captures) + 1;
   g.captures++;
   p.totals.captures++;
   award(p, captureXp(b.speciesId, b.difficulty, r.duplicate), r);

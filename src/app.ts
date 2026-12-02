@@ -3,7 +3,9 @@ import { creatureDataUrl, creatureSvg } from './art/creatures';
 import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
-import { HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
+import { EVOLVED_LABEL, HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
+import { copiesOf, evolutionChecks, evolve } from './game/evolution';
+import { ensureRequests, trackSurvey } from './game/requests';
 import {
   act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
   useCompanion, turnsLeft, type BattleEvent, type BattleState,
@@ -145,6 +147,7 @@ export class App {
     this.renderer.onTap = (id) => { if (id) { this.select(id); } };
     this.renderer.onPan = () => { this.follow = false; };
     new ResizeObserver(() => { this.renderer.resize(); this.updateSheetHeight(); }).observe(canvas);
+    matchMedia('(min-width: 760px)').addEventListener?.('change', () => { this.renderer.resize(); this.updateSheetHeight(); this.renderSheet(); });
     const loop = (t: number) => {
       if (this.view === 'explore' && document.visibilityState === 'visible') this.renderer.draw(t);
       this.raf = requestAnimationFrame(loop);
@@ -190,6 +193,7 @@ export class App {
   }
 
   restock() {
+    if (ensureRequests(this.p, localDay(this.now(), this.tz))) { void this.persist(); }
     const n = dailyRestock(this.p, this.now(), this.tz);
     if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars and +${DAILY_COINS} coins.`), 600); this.renderTop(); }
   }
@@ -266,7 +270,7 @@ export class App {
     if (!this.pos || !this.cell || !this.mode) { this.signals = []; this.renderSheet(); return; }
     this.signals = buildSignals({ lat: this.pos.lat, lon: this.pos.lon, cell: this.cell, now: this.now(), tzOffsetMin: this.tz, habitatOf: (k) => this.habitat.get(k) ?? 'neutral', profile: this.p });
     if (this.selected && !this.signals.find((s) => s.id === this.selected)) this.selected = null;
-    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); this.toast(`♪ ♪ ♪ A ${RARITY[SPECIES_BY_ID[s.speciesId].tier].label.toLowerCase()} signal is close: “${s.clue}”`); }
+    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); { const lab = RARITY[SPECIES_BY_ID[s.speciesId].tier].label.toLowerCase(); this.toast(`♪ ♪ ♪ ${article(lab) === 'an' ? 'An' : 'A'} ${lab} signal is close: “${s.clue}”`); } }
     const r = this.renderer;
     r.player = { x: lonToX(this.pos.lon), y: latToY(this.pos.lat), accPx: 0 };
     const mpu = 40075016.686 * Math.cos((this.pos.lat * Math.PI) / 180);
@@ -330,6 +334,7 @@ export class App {
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
+      case 'evolve': this.evolveNow(t.dataset.id!); break;
       case 'buy': {
         const r = buy(this.p, t.dataset.id as ShopItem['id'], this.now(), this.tz);
         if (r.ok) { sfx.capture(); void this.persist(); const it = SHOP.find((s) => s.id === t.dataset.id)!; this.toast(`Bought: ${it.name}.`); this.openShop(); this.renderKit(); if (this.view === 'battle') this.renderBattle(); if (this.view === 'researcher') this.renderResearcher(); if (this.view === 'explore') this.renderSheet(); }
@@ -431,8 +436,9 @@ export class App {
   updateSheetHeight() {
     const s = this.root.querySelector<HTMLElement>('#sheet');
     if (!s) return;
-    this.root.querySelector<HTMLElement>('#v-explore')!.style.setProperty('--sheet-h', s.offsetHeight + 'px');
-    if (this.renderer) this.renderer.offsetY = -s.offsetHeight / 2 + 20;
+    const wide = matchMedia('(min-width: 760px)').matches;
+    this.root.querySelector<HTMLElement>('#v-explore')!.style.setProperty('--sheet-h', wide ? '0px' : s.offsetHeight + 'px');
+    if (this.renderer) this.renderer.offsetY = wide ? 0 : -s.offsetHeight / 2 + 20;
   }
 
   signalName(s: Signal) {
@@ -451,6 +457,10 @@ export class App {
     let html = `<button class="grab" data-act="sheet" aria-expanded="${this.sheetOpen}" aria-label="${this.sheetOpen ? 'Collapse' : 'Expand'} signal list"></button>`;
     html += `<div class="row between"><div><b>${esc(info.title)}</b><div class="muted" style="font-size:13px">${esc(info.hint)}</div></div></div>`;
     if (this.sheetOpen) {
+      if (matchMedia('(min-width: 760px)').matches) html += this.requestsHtml(true);
+      else if (this.p.requests) { const st = this.p.requests; const n = st.done.filter(Boolean).length; html += `<button class="req-pill" data-act="tab" data-v="researcher">📋 Daily Requests <b>${n}/3</b>${st.bonus ? ' · bonus earned' : ''} <span aria-hidden="true">›</span></button>`; }
+    }
+    if (this.sheetOpen) {
       if (sel) {
         const known = !!this.p.guide[sel.speciesId];
         const cost = encounterCost(sel.speciesId, sel.lead);
@@ -462,7 +472,7 @@ export class App {
         html += `<div class="card" style="margin:8px 0" id="sigDetail">
           <div class="detail"><div class="portrait h-bg-${sel.habitat}">${creatureSvg(sel.speciesId, { silhouette: !known, variant: known && sel.variant })}</div>
           <div><h2 style="font-size:18px">${esc(this.signalName(sel))}${sel.variant ? ' <span class="gleam-tag inline">✦</span>' : ''}</h2>
-            <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span>${rarityChip(tier)}</div>
+            <div class="row" style="flex-wrap:wrap"><span class="chip h-${sel.habitat}">${HABITAT_LABEL[sel.habitat]}</span><span class="stars" aria-label="Difficulty ${sel.difficulty} of 3">${stars(sel.difficulty)}</span>${rarityChip(tier, sel.speciesId)}</div>
             <div class="muted" style="font-size:13px">${sel.kind === 'chapter' ? 'Right beside you' : `≈ ${fmtDist(sel.distance)} away · ${sel.playable ? 'within reach from here' : 'out of reach'}`}</div></div></div>
           <p style="margin:4px 0 8px"><i>“${esc(sel.clue)}”</i></p>
           ${this.p.battle ? '<p class="muted">Finish your current encounter first.</p>' : ''}
@@ -510,6 +520,9 @@ export class App {
     if (now < this.p.lastSurveyAt + surveyCooldownMs(this.p)) return;
     const rec = makeSurvey(this.p, this.cell, now, this.tz, this.habitat.get(cellKey(this.cell)) ?? 'neutral');
     const clue = onSurvey(this.p);
+    const reqMsgs: string[] = [];
+    trackSurvey(this.p, reqMsgs);
+    if (reqMsgs.length) setTimeout(() => this.toast(reqMsgs.join(' ')), 2600);
     void this.persist();
     sfx.attune();
     this.refreshSignals();
@@ -646,7 +659,7 @@ export class App {
       b.spent && '<span class="chip">Spent</span>',
       b.lull && '<span class="chip">Lulled</span>',
       turnsLeft(b) !== null && `<span class="chip" style="color:${(turnsLeft(b) ?? 9) <= 3 ? 'var(--bad)' : 'var(--accent2)'}">Escapes in ${turnsLeft(b)} turn${turnsLeft(b) === 1 ? '' : 's'}</span>`,
-      `<span class="chip" style="color:${RARITY[sp.tier].color}">${RARITY[sp.tier].label}</span>`,
+      rarityChip(sp.tier, sp.id),
     ].filter(Boolean).join('');
     const pstat = [
       b.shield && `<span class="chip">Shield ${b.shield}</span>`, b.decoy && '<span class="chip">Decoy</span>', b.slick && '<span class="chip">Slick Shield ready</span>',
@@ -666,8 +679,9 @@ export class App {
     const abil = b.player.unlocked;
     const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'bind-gilded', 'disperse', 'focused-strike', 'read-timing', 'hold-fast'];
     el.innerHTML = `
+      <div class="battle-grid"><div class="bcol">
       <div class="arena ${anim}" id="arena">
-        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${creatureSvg(sp.id, { variant: !!b.variant, size: 132 })}</div>
+        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${creatureSvg(sp.id, { variant: !!b.variant, size: 132, aura: true })}</div>
           ${hitAmt ? `<div class="float">−${hitAmt}</div><div class="spark" aria-hidden="true">${'<i></i>'.repeat(6)}</div>` : ''}
           ${b.outcome === 'captured' ? `<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>` : ''}
           ${b.variant ? '<span class="gleam-tag">✦ Gleaming</span>' : ''}</div>
@@ -679,7 +693,7 @@ export class App {
             <div class="statuses">${statuses}</div></div></div>
         ${b.outcome ? '' : `<div class="intent k-${it.kind}" aria-live="polite"><span class="ico" aria-hidden="true">${INTENT_ICON[it.kind]}</span><div><small class="muted">Next action</small><div><b>${esc(intentText(it))}</b></div></div></div>
         ${depth > 1 ? `<div class="forecast" aria-label="Forecast">${Array.from({ length: depth - 1 }, (_, i) => `<span>then: ${esc(intentAt(b, i + 1).label)}</span>`).join('')}</div>` : ''}`}
-      </div>
+      </div></div><div class="bcol">
       ${b.outcome ? '' : `
       <div class="row between strip" aria-label="Your status"><span>HP <b>${b.hp}</b>/${b.maxHp}</span><span class="row" style="gap:4px">Focus <span class="pips">${Array.from({ length: b.maxFocus }, (_, i) => `<i class="${i < b.focus ? 'on' : ''}"></i>`).join('')}</span></span><span>Bind <b>${Math.round(odds.p * 100)}%</b></span></div>
       <div class="actions">${order.filter((id) => abil.includes(id) || (id === 'disperse' && !b.lead) || (id === 'bind-gilded' && (b.gilded ?? 0) > 0)).map((id) => {
@@ -700,7 +714,7 @@ export class App {
         <div class="factors" aria-label="What affects capture">${odds.factors.map((f) => `<span class="${f.value >= 0 ? 'pos' : 'neg'}">${esc(f.label)} ${f.value >= 0 ? '+' : '−'}${Math.round(Math.abs(f.value) * 100)}%</span>`).join('')}</div>
       </div>
       <div class="log" role="log" aria-live="polite" style="margin-top:10px">${b.log.slice(-5).map((l) => `<p>${esc(l)}</p>`).join('')}</div>
-      ${b.outcome ? '' : `<button class="btn ghost wide" style="margin-top:8px" data-act="leave">Leave encounter</button>`}`;
+      ${b.outcome ? '' : `<button class="btn ghost wide" style="margin-top:8px" data-act="leave">Leave encounter</button>`}</div></div>`;
     this.renderTop();
   }
 
@@ -722,7 +736,7 @@ export class App {
       <div class="grid">${list.map((s) => {
         const g = this.p.guide[s.id];
         const no = String(SPECIES.indexOf(s) + 1).padStart(2, '0');
-        return `<button class="entry hab-${s.habitat} ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `Cataloged ×${g.captures}` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small></button>`;
+        return `<button class="entry hab-${s.habitat} ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `×${copiesOf(this.p, s.id)} copies` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small>${s.tier >= 3 && s.tier !== 4 || s.evolvedFrom ? rarityChip(s.tier, s.id) : ''}${s.evolution && evolutionChecks(this.p, s.id, this.now(), this.tz).ok ? '<span class="evo-ready">✨ Ready to evolve</span>' : ''}</button>`;
       }).join('') || '<p class="muted">Nothing matches these filters yet.</p>'}</div>`;
   }
 
@@ -733,17 +747,18 @@ export class App {
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
     this.modal(`<div class="detail"><div class="portrait">${creatureSvg(id, { silhouette: !g })}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
-      <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span></div></div></div>
+      <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
       ${g ? `<p>${esc(s.blurb)}</p>` : `<p class="muted">Not yet observed.</p>`}
       <h3>Time & place</h3><p>${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
       ${s.rareClue && g ? `<p class="muted"><i>Field rumor: ${esc(s.rareClue)}</i></p>` : ''}
       <h3>Encounter behavior</h3><p>${g ? esc(s.behavior) : '—'}</p>
-      <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Sightings: ${g?.seen ?? 0}${g?.variants ? ` · Gleaming ×${g.variants}` : ''}</p>
+      <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Copies: <b>${copiesOf(this.p, id)}</b> · Sightings: ${g?.seen ?? 0}${g?.variants ? ` · Gleaming ×${g.variants}` : ''}</p>
       ${g?.variants ? `<div class="row" style="gap:8px">${creatureSvg(id, { size: 64 })}${creatureSvg(id, { size: 64, variant: true })}<span class="muted" style="font-size:13px">Normal and Gleaming</span></div>` : ''}
       <div class="bar xp" aria-label="Research progress"><i style="width:${(rl / 3) * 100}%"></i></div>
       <p class="fine">Research levels at 1, 3 and 5 captures. Duplicate captures earn research credit; each signal rewards once.</p>
       <h3>Companion ability</h3><p>${st === 'cataloged' ? `<b>${esc(s.companion.name)}</b> — ${esc(s.companion.text)} <span class="muted">(cooldown ${s.companion.cooldown})</span>` : 'Capture it to learn.'}</p>
-      ${companion ? `<button class="btn ${this.p.companions.includes(id) ? '' : 'primary'} wide" data-act="equip" data-id="${id}">${this.p.companions.includes(id) ? 'Unequip companion' : 'Equip as companion'}</button>` : ''}
+      ${this.evolutionHtml(id)}
+      ${companion ? `<button class="btn ${this.p.companions.includes(id) ? '' : 'primary'} wide" style="margin-top:8px" data-act="equip" data-id="${id}">${this.p.companions.includes(id) ? 'Unequip companion' : 'Equip as companion'}</button>` : ''}
       <button class="btn wide" style="margin-top:8px" data-act="close">Close</button>`);
   }
 
@@ -775,10 +790,14 @@ export class App {
         <div class="row between" style="font-size:13px"><span>XP ${p.xp}/${xpToNext(p.level)}</span><span>HP ${currentHp(p, this.now())}/${maxHp(p)} · Focus ${6 + Math.floor(p.attrs.perception / 2)}</span></div>
         <div class="bar xp"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
         <p><b>${p.skillPoints}</b> skill point${p.skillPoints === 1 ? '' : 's'} available — earned at each level-up.</p></div>
+      <div class="card">${this.requestsHtml()}</div>
+      <div class="card"><h2>Evolution Lab</h2>
+        <p class="fine">Collect copies (duplicate captures) to evolve. Evolving uses all but one copy, plus Residue and coins, and needs a minimum level — some lines only evolve at certain times of day.</p>
+        ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready">✨ Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>
       <div class="card"><h2>Field Kit</h2>
         <div class="row between" style="margin:6px 0"><span>⚡ Action Points</span><b>${currentAp(p, this.now())}/${apMax(p)}</b></div>
         <div class="bar xp" aria-label="Action Points"><i style="width:${(100 * currentAp(p, this.now())) / apMax(p)}%"></i></div>
-        <p class="fine">Starting an encounter costs AP (Common 1 · Uncommon 2 · Rare 3 · Mythic 4). +1 AP every 6 minutes${currentAp(p, this.now()) < apMax(p) ? ` (next in ${fmtClock(msToNextAp(p, this.now()))})` : ''}; full refill on level-up.</p>
+        <p class="fine">Starting an encounter costs AP (Common 1 · Uncommon 2 · Rare 3 · Ultra Rare 4 · Legendary 5). +1 AP every 6 minutes${currentAp(p, this.now()) < apMax(p) ? ` (next in ${fmtClock(msToNextAp(p, this.now()))})` : ''}; full refill on level-up.</p>
         <div class="row between" style="margin:6px 0"><span>🫙 Field Jars</span><b>${p.jars}</b></div>
         <div class="row between" style="margin:6px 0"><span>✨ Gilded Jars <small class="muted">(+15% Bind)</small></span><b>${p.gilded}</b></div>
         <div class="row between" style="margin:6px 0"><span>◌ Residue</span><b>${p.residue}</b></div>
@@ -842,6 +861,46 @@ export class App {
     void this.enterMode(this.mode);
   }
 
+  requestsHtml(compact = false): string {
+    const st = this.p.requests;
+    if (!st) return '';
+    const all = st.done.every(Boolean);
+    return `<div class="requests ${compact ? 'compact' : ''}" aria-label="Daily Requests"><div class="row between"><b>📋 Daily Requests</b><small class="muted">${all ? 'Bonus earned!' : 'All 3 = bonus'}</small></div>
+      ${st.list.map((r, i) => `<div class="req ${st.done[i] ? 'done' : ''}"><span>${st.done[i] ? '✅' : '⬜️'} ${esc(r.text)}</span><span class="muted">${st.progress[i]}/${r.target} · 🪙${r.coins}${r.jars ? ` 🫙${r.jars}` : ''}</span><i style="width:${(100 * st.progress[i]) / r.target}%"></i></div>`).join('')}</div>`;
+  }
+
+  evolveNow(id: string) {
+    const before = SPECIES_BY_ID[id];
+    const r = evolve(this.p, id, this.now(), this.tz);
+    if (!r.ok) { this.toast(r.why!); return; }
+    void this.persist();
+    const to = SPECIES_BY_ID[r.to!];
+    sfx.levelUp();
+    this.modal(`<div class="evo-stage h-bg-${to.habitat}"><div class="evo-from">${creatureSvg(before.id, { size: 130, aura: false })}</div><div class="evo-flash"></div><div class="evo-to">${creatureSvg(to.id, { size: 140, aura: true })}</div><div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div>
+      <h2>${esc(before.name)} evolved into ${esc(to.name)}!</h2>
+      <p>${esc(to.blurb)}</p>
+      <p class="muted">Companion ability — <b>${esc(to.companion.name)}</b>: ${esc(to.companion.text)}</p>
+      ${this.p.companions.includes(to.id) ? '<p>📓 Your equipped companion evolved in place.</p>' : ''}
+      <div style="display:grid;gap:8px">${!this.p.companions.includes(to.id) && this.p.companions.length < 2 ? `<button class="btn primary wide" data-act="result-equip" data-id="${to.id}">Equip ${esc(to.name)}</button>` : ''}
+      <button class="btn blue wide" data-act="close">Wonderful</button></div>`);
+    this.renderTop();
+    if (this.view === 'guide') this.renderGuide();
+    if (this.view === 'researcher') this.renderResearcher();
+  }
+
+  evolutionHtml(id: string): string {
+    const s = SPECIES_BY_ID[id];
+    if (s.evolvedFrom) return `<h3>Evolution</h3><p class="muted">Evolved from <b>${esc(SPECIES_BY_ID[s.evolvedFrom].name)}</b>.</p>`;
+    if (!s.evolution) return '';
+    const to = SPECIES_BY_ID[s.evolution.to];
+    const known = !!this.p.guide[to.id];
+    const { checks, ok } = evolutionChecks(this.p, id, this.now(), this.tz);
+    return `<h3>Evolution</h3>
+      <div class="evo-row"><div class="portrait">${creatureSvg(id, { size: 64, flat: true })}</div><span class="arrow">➜</span><div class="portrait">${creatureSvg(to.id, { size: 64, silhouette: !known })}</div><div><b>${known ? esc(to.name) : '???'}</b><div class="muted" style="font-size:12px">${known ? esc(to.companion.name) + ': ' + esc(to.companion.text) : 'Evolve to discover it.'}</div></div></div>
+      <ul class="checks">${checks.map((c) => `<li class="${c.met ? 'met' : ''}">${c.met ? '✅' : '⬜️'} ${esc(c.label)}</li>`).join('')}</ul>
+      <button class="btn ${ok ? 'primary' : ''} wide" data-act="evolve" data-id="${id}" ${ok ? '' : `aria-disabled="true" data-why="${esc(checks.find((c) => !c.met)?.label ?? '')}"`}>✨ Evolve</button>`;
+  }
+
   // ------------------------------------------------------------------ shop
   openShop() {
     if (!this.p) return;
@@ -863,7 +922,7 @@ export class App {
       }).join('')}</ul>
       <div class="card" style="margin-top:10px"><div class="row between"><div><b>Sell Residue</b><div class="muted" style="font-size:13px">${RESIDUE_SELL} coins each · you have ${p.residue} (crafting is better value: ${JAR_COST} Residue = 1 jar)</div></div></div>
         <div class="row" style="margin-top:6px"><button class="btn" data-act="sell" data-id="one" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div></div>
-      <p class="fine">Earn coins: captures (10 × rarity, Mythic 120), Disperse (6 × rarity), level-ups (+25), assignments (+50), chapter (+200) and daily supplies (+${DAILY_COINS}).</p>
+      <p class="fine">Earn coins: captures (10 × rarity, Ultra Rare 120, Legendary 250), Disperse (6 × rarity), level-ups (+25), assignments (+50), chapter (+200) and daily supplies (+${DAILY_COINS}).</p>
       <button class="btn wide" data-act="close">Close</button>`);
   }
 
@@ -922,10 +981,13 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function rarityChip(tier: number): string {
-  const r = RARITY[tier];
-  return `<span class="rarity r${tier}" style="--rc:${r.color}">${r.label}</span>`;
+function rarityChip(tier: number, speciesId?: string): string {
+  const evolved = speciesId && SPECIES_BY_ID[speciesId]?.evolvedFrom;
+  const r = evolved ? EVOLVED_LABEL : RARITY[tier];
+  return `<span class="rarity r${evolved ? 'e' : tier}" style="--rc:${r.color}">${r.label}</span>`;
 }
+
+function article(word: string) { return /^[aeiou]/i.test(word) ? 'an' : 'a'; }
 
 function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }
 

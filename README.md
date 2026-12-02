@@ -82,26 +82,45 @@ A failed Bind costs one Steady stack, adds 8% Flux and gives the Fieldmark its t
 
 **Duplicates.** A repeat capture gives research credit (research levels at 1, 3 and 5 captures) and half XP. Each encounter rewards once.
 
-**Lingerlings.** There are 30 original species across four habitats (Urban, Water, Green, Transit), including the chapter boss:
+**Lingerlings.** There are 53 original species across four habitats: 45 found in the wild and 8 evolved forms.
 
-| Habitat | Lingerlings |
-|---|---|
-| Urban | Porchlight Moth, Crosswalk Choir, Windowwake (rare), Neonewt, Parcelpine, Plugpup, Marquee Kirin (mythic) |
-| Water | Rainprint, Fogloom (rare), Coinkoi, Skimmerling, Runnel Otter, Moonwell Whale (mythic) |
-| Green | Rootscript, Curbsprout, Hedgewhistle, Mossquito, Thimbleknight, Sprinklershrew, Bloomwraith (rare), Hollowheart (mythic) |
-| Transit | Railknell, Turnstile Hare, Static Lark, Ticketbat, Shelterback, Gapgecko, Semaphore Stag (rare), Junction Phoenix (mythic), Midnight Terminus (chapter boss) |
+| Habitat | Common / Uncommon | Rare | Ultra Rare | Legendary |
+|---|---|---|---|---|
+| Urban | Porchlight Moth, Crosswalk Choir, Neonewt, Parcelpine, Plugpup, Postling, Flyerling | Windowwake, Muralynx | Marquee Kirin, Rooftop Griffin | Neonarch |
+| Water | Rainprint, Coinkoi, Skimmerling, Runnel Otter, Bottlecrab, Padtoad | Fogloom, Wakeray | Moonwell Whale | Beaconback |
+| Green | Rootscript, Curbsprout, Hedgewhistle, Mossquito, Thimbleknight, Sprinklershrew, Pinecub | Bloomwraith | Hollowheart, Stargazer Fawn | Sylvastag |
+| Transit | Railknell, Turnstile Hare, Static Lark, Ticketbat, Shelterback, Gapgecko, Bollardsnail | Semaphore Stag, Escalapillar | Junction Phoenix | Meridian |
 
-All art is original inline SVG, with gradient shading, soft shadows and catchlight eyes. Silhouettes are shown until a species is observed. Each species has its own companion ability.
+The Midnight Terminus is the chapter boss.
 
-**Rarity.** Every Lingerling is **Common**, **Uncommon**, **Rare** or **Mythic** (extremely rare), plus the chapter boss.
+**Evolved forms:** Lampwright Moth, Boulevard Choir, Pavement Lion, Gatekeeper Hare, Hydrant Hound, Stonestride, Platform Monitor, Mossdrake.
 
-- **Rare:** Windowwake, Fogloom, Bloomwraith, Semaphore Stag. Each has a field-rumor clue in the Field Guide.
-- **Mythic:** Marquee Kirin (urban, late night), Moonwell Whale (still water, deep night), Hollowheart (parks at dawn) and Junction Phoenix (rail junctions after dark).
-- Each Mythic only appears in its own habitat during its hours, about 2.5% per terrain signal there and 1% per Survey.
-- Rare and Mythic signals ring three chimes and get a halo on the map: dashed blue for Rare, gold for Mythic.
-- In battle they **escape** after 14 turns (Rare) or 12 turns (Mythic), and the signal is gone.
+**Art.** Everything is original inline SVG. A shared shading kit adds gradient bodies, a volume filter (inner shadow plus rim light) and catchlight eyes. In battle, on result screens and in evolutions, Lingerlings blink and breathe. Rare and rarer creatures get an aura: blue for Rare, magenta for Ultra Rare, and spinning gold rays for Legendary. Silhouettes are shown until a species is observed.
 
-**AP (Action Points).** Starting an encounter costs AP: Common 1, Uncommon 2, Rare 3, Mythic 4. Chapter leads cost 1, and the very first is free.
+**Rarity.** The ladder is **Common → Uncommon → Rare → Ultra Rare → Legendary**. Rare and rarer signals ring three chimes and get a map halo: dashed blue, magenta, or gold with rays. In battle they **escape** after 14 turns (Rare), 12 (Ultra Rare) or 10 (Legendary), and the signal is gone.
+
+- **Ultra Rare:** each appears only in its habitat during its hours, about 2.5% per terrain signal there and 1% per Survey.
+- **Legendary:** one per habitat, about 0.6% per terrain signal, and *only* when a real-world condition is met:
+  - Neonarch: urban, Friday or Saturday night.
+  - Beaconback: water, full moon.
+  - Sylvastag: green, weekend dawn.
+  - Meridian: transit, new-moon evenings.
+
+Moon phase is computed on the device. Clues are in the Field Guide.
+
+**Evolution.** Duplicate captures become *copies*. Eight Lingerlings can evolve. Evolving needs:
+
+- 4 copies, of which 3 are used up,
+- a minimum Researcher level (5–7),
+- Residue (10–14),
+- coins (150–220),
+- for some lines, a time of day: Porchlight Moth at dusk or night, Curbsprout and Skimmerling by day, Mossquito at dawn or dusk.
+
+An equipped companion evolves in place. Evolved forms have stronger companion abilities and can't be found in the wild. See **Field Guide → entry → Evolution**, or **Researcher → Evolution Lab**.
+
+**Daily Requests.** Three tasks per local day, for example "Capture 3 Lingerlings", "Capture a Water Lingerling", "Disperse 2", "Brace 2 released charges", "Survey twice". Each pays coins (and sometimes a jar); finishing all three pays +60 coins and +2 jars.
+
+**AP (Action Points).** Starting an encounter costs AP: Common 1, Uncommon 2, Rare 3, Ultra Rare 4, Legendary 5. Chapter leads cost 1, and the very first is free.
 
 - You have 10 AP plus 1 per two levels.
 - AP regenerates 1 every 6 minutes, about an hour to full, and refills on level-up.
@@ -110,8 +129,8 @@ All art is original inline SVG, with gradient shading, soft shadows and catchlig
 **Field Jars (capture devices).** Every Bind uses a jar, hit or miss. You start with 5.
 
 - More jars: +3 daily restock from day two, +1 per level-up, +1 per assignment, and more at chapter completion.
-- **Grinding:** *Disperse* a Lingerling in the capture band to release it for **Residue** (Common 2 up to Mythic 10). 3 Residue crafts a Field Jar in Researcher → Field Kit.
-- **Gilded Jars** (8 Residue, or from chapter rewards) add +15% to a Bind. Save them for Rares and Mythics.
+- **Grinding:** *Disperse* a Lingerling in the capture band to release it for **Residue** (Common 2 up to Legendary 15). 3 Residue crafts a Field Jar in Researcher → Field Kit.
+- **Gilded Jars** (8 Residue, or from chapter rewards) add +15% to a Bind. Save them for Ultra Rares and Legendaries.
 - Jars carried into an encounter are saved with the battle and written back once, so a reload never duplicates or loses them.
 
 **Coins and the Field Supply Shop.** Coins are an in-game currency earned by playing. There is no real money and no purchases outside the game. Tap the ⚡/🫙/🪙 pill in the top bar, or **Researcher → Field Kit → Shop**.
@@ -123,7 +142,7 @@ All art is original inline SVG, with gradient shading, soft shadows and catchlig
 | Gilded Jar (+15% Bind) | 120 🪙 |
 | Thermos of Tea (+3 AP, once per day) | 60 🪙 |
 
-- **Earning:** captures pay 10 × rarity (Mythic 120; half for duplicates, +50% if Gleaming). Disperse pays 6 × rarity. Level-ups give +25, assignments +50, the chapter +200, and daily supplies +20 from day two.
+- **Earning:** captures pay 10 × rarity (Ultra Rare 120, Legendary 250; half for duplicates, +50% if Gleaming). Disperse pays 6 × rarity. Level-ups give +25, assignments +50, the chapter +200, and daily supplies +20 from day two.
 - You start with 50 coins.
 - Residue can be sold for 5 coins each, but crafting is better value.
 - Jars bought mid-encounter go straight into the encounter.
@@ -131,6 +150,11 @@ All art is original inline SVG, with gradient shading, soft shadows and catchlig
 **Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
 
 **Battle stages.** Each habitat has its own backdrop (skyline, pond, park, platform), lit by your local time of day: dawn, day, dusk or night with stars and lit windows.
+
+## Layouts
+
+- **Phones (portrait):** a full-height map with a bottom sheet listing signals.
+- **Wide screens** (≥ 760 px, such as foldables, the iPhone Duo, landscape or tablets): the map and the signal/requests panel sit side by side. The battle splits into a stage column and an actions column, Researcher flows into 2–3 columns, and the Field Guide grid widens.
 
 ## Map source
 

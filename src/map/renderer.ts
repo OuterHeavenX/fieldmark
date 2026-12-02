@@ -168,14 +168,25 @@ export class MapRenderer {
       c.fillStyle = grd; c.beginPath(); c.arc(x, y, rr + 8, 0, Math.PI * 2); c.fill();
       const icon = s.icon && s.icon.complete && s.icon.naturalWidth ? s.icon : null;
       const R = icon ? 15 : 10;
-      if ((s.rarity ?? 1) >= 3) {
-        const mythic = s.rarity === 5;
+      const tierR = s.rarity ?? 1;
+      if (tierR >= 3 && tierR !== 4) {
+        const col = tierR === 6 ? '#e7a514' : tierR === 5 ? '#c03aa8' : '#2e6fd1';
         c.save();
         c.globalAlpha = a * (0.6 + pulse * 0.4);
-        c.strokeStyle = mythic ? '#e7a514' : '#2e6fd1'; c.lineWidth = mythic ? 4 : 3;
-        c.setLineDash(mythic ? [] : [5, 4]);
+        if (tierR === 6) {
+          const g = c.createRadialGradient(x, y, R, x, y, R + 26);
+          g.addColorStop(0, 'rgba(255,214,90,.55)'); g.addColorStop(1, 'rgba(255,214,90,0)');
+          c.fillStyle = g; c.beginPath(); c.arc(x, y, R + 26, 0, Math.PI * 2); c.fill();
+          for (let k = 0; k < 8; k++) {
+            const ang = t / 1600 + (k * Math.PI) / 4;
+            c.strokeStyle = 'rgba(231,165,20,.7)'; c.lineWidth = 2;
+            c.beginPath(); c.moveTo(x + Math.cos(ang) * (R + 8), y + Math.sin(ang) * (R + 8)); c.lineTo(x + Math.cos(ang) * (R + 18 + pulse * 4), y + Math.sin(ang) * (R + 18 + pulse * 4)); c.stroke();
+          }
+        }
+        c.strokeStyle = col; c.lineWidth = tierR >= 5 ? 4 : 3;
+        c.setLineDash(tierR === 3 ? [5, 4] : []);
         c.beginPath(); c.arc(x, y, R + 6 + pulse * 3, 0, Math.PI * 2); c.stroke();
-        if (mythic) { c.strokeStyle = '#fff3b0'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R + 11 + pulse * 4, 0, Math.PI * 2); c.stroke(); }
+        if (tierR >= 5) { c.strokeStyle = tierR === 6 ? '#fff3b0' : '#f3c6ee'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, R + 11 + pulse * 4, 0, Math.PI * 2); c.stroke(); }
         c.restore();
       }
       c.globalAlpha = a;

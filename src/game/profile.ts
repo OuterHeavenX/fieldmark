@@ -13,7 +13,7 @@ import { fnv1a } from '../shared/core';
 
 export type Mode = 'live' | 'demo';
 
-export interface GuideEntry { state: 'observed' | 'cataloged'; seen: number; captures: number; firstSeen: number; variants?: number }
+export interface GuideEntry { state: 'observed' | 'cataloged'; seen: number; captures: number; firstSeen: number; variants?: number; /** captures not yet used for evolution */ copies?: number }
 export interface ChapterState {
   step: number;
   clues: number;
@@ -45,7 +45,9 @@ export interface Profile {
   battle: BattleState | null;
   nonce: number;
   demoPos: { x: number; y: number };
-  totals: { captures: number; battles: number };
+  totals: { captures: number; battles: number; evolutions?: number };
+  /** Daily Requests (see requests.ts) */
+  requests?: import('./requests').RequestsState;
   /** Action Points (see economy.ts) */
   ap: number;
   apAt: number;
@@ -125,6 +127,7 @@ export function captureXp(speciesId: string, difficulty: number, duplicate: bool
   const sp = SPECIES_BY_ID[speciesId];
   if (sp.tier === 4) return 120;
   if (sp.tier === 5) return duplicate ? 75 : 150;
+  if (sp.tier === 6) return duplicate ? 125 : 250;
   const base = 15 + 10 * sp.tier + 5 * (difficulty - 1);
   return duplicate ? Math.round(base / 2) : base;
 }
