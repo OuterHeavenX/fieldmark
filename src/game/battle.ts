@@ -25,6 +25,8 @@ export interface PlayerSnapshot {
   perception: number;
   resolve: number;
   unlocked: AbilityId[];
+  /** Extra max Focus from Water companions. */
+  bonusFocus?: number;
 }
 
 export interface BattleStats { braces: number; bracedReleases: number; attunes: number; companionUses: number; probes: number }
@@ -77,7 +79,7 @@ export interface BattleState {
 export interface BattleEvent { type: 'hit' | 'player-hit' | 'block' | 'heal' | 'info' | 'capture' | 'fail' | 'charge' | 'shield'; text: string; amount?: number }
 
 export function playerMaxHp(p: PlayerSnapshot): number { return 30 + 6 * p.resolve + 3 * (p.level - 1); }
-export function playerMaxFocus(p: PlayerSnapshot): number { return 6 + Math.floor(p.perception / 2); }
+export function playerMaxFocus(p: PlayerSnapshot): number { return 6 + Math.floor(p.perception / 2) + (p.bonusFocus ?? 0); }
 export function probeDamage(p: PlayerSnapshot): number { return 12 + 4 * p.power + (p.level - 1); }
 export function braceReduction(p: PlayerSnapshot): number { return Math.min(0.9, 0.5 + 0.08 * p.resolve); }
 const TIER_PENALTY = [0, 0, 0.05, 0.12, 0.15, 0.22, 0.28];

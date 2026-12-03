@@ -5,6 +5,7 @@ import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
 import { EVOLVED_LABEL, HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
+import { teamBonus, companionBoost, BOOST_LABEL, HABITAT_BOOST } from './game/companions';
 import { copiesOf, evolutionChecks, evolutionHelp, evolve, EVOLUTION_INFO, type EvoKey } from './game/evolution';
 import { ensureRequests, requestHelp, REQUESTS_INFO, trackSurvey, BONUS } from './game/requests';
 import {
@@ -14,7 +15,7 @@ import {
 import { ASSIGNMENTS, onEquip, onSurvey, resolveBattle, stepInfo, type BattleResult } from './game/chapter';
 import { buildSignals, makeSurvey, type Signal } from './game/encounters';
 import {
-  canUnlock, currentHp, equip, maxHp, observe, pruneClaims, researchLevel, snapshot, spendAttr, surveyCooldownMs, unlock,
+  canUnlock, currentHp, equip, maxHp, maxFocus, observe, pruneClaims, researchLevel, snapshot, spendAttr, surveyCooldownMs, unlock,
   xpToNext, type Mode, type Profile, MAX_ATTR,
 } from './game/profile';
 import { CellTracker } from './geo/cellTracker';
@@ -59,7 +60,8 @@ export class App {
   view: View = 'explore';
   busy = false;
   lastBattle: BattleState | null = null;
-  researcherTab = 'profile';
+  researcherTab = 'lingerlings';
+  lingerPage = 0;
   /** Visual effects to play on the next battle render (cleared after use). */
   fx: { action?: AbilityId; enemy?: string | null; companion?: string } | null = null;
   sheetOpen = true;
@@ -349,6 +351,7 @@ export class App {
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
+      case 'lpage': this.lingerPage += Number(t.dataset.d); this.renderResearcher(); break;
       case 'rtab': this.researcherTab = t.dataset.v!; if (this.view !== 'researcher') this.setView('researcher'); else this.renderResearcher(); this.root.querySelector('#v-researcher')?.scrollTo({ top: 0 }); break;
       case 'shop-item': this.openShopItem(t.dataset.id as ShopHelpId); break;
       case 'coins-info': this.openCoinsInfo(); break;
@@ -972,17 +975,19 @@ export class App {
     const evoReady = SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0 && evolutionChecks(p, s.id, now, this.tz).ok).length;
     const reqDone = p.requests ? p.requests.done.filter(Boolean).length : 0;
     const tabs: { id: string; label: string; icon: string; badge?: string; hot?: boolean }[] = [
+      { id: 'lingerlings', label: 'Lingerlings', icon: 'lingerling', badge: String(SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0).length) },
       { id: 'profile', label: 'Skills', icon: 'spark', badge: p.skillPoints ? String(p.skillPoints) : '', hot: p.skillPoints > 0 },
-      { id: 'companions', label: 'Companions', icon: 'note', badge: `${p.companions.length}/2` },
+      { id: 'companions', label: 'Companions', icon: 'team', badge: `${p.companions.length}/2` },
       { id: 'evolution', label: 'Evolution', icon: 'gilded', badge: evoReady ? String(evoReady) : '', hot: evoReady > 0 },
       { id: 'kit', label: 'Kit & Shop', icon: 'jar', badge: String(p.jars) },
       { id: 'goals', label: 'Goals', icon: 'requests', badge: `${reqDone}/3`, hot: !!p.requests && reqDone < 3 },
       { id: 'settings', label: 'Settings', icon: 'shop' },
     ];
-    const tab = tabs.some((x) => x.id === this.researcherTab) ? this.researcherTab : 'profile';
+    const tab = tabs.some((x) => x.id === this.researcherTab) ? this.researcherTab : 'lingerlings';
     const body: Record<string, string> = {
       profile: `<div class="rs-grid">${secAttrs}${secAbilities}</div>`,
-      companions: secCompanions,
+      lingerlings: this.lingerlingsHtml(),
+      companions: this.teamHtml(),
       evolution: secEvo,
       kit: secKit,
       goals: `<div class="rs-grid">${secRequests}${secAssign}</div>`,
@@ -1005,6 +1010,81 @@ export class App {
       <nav class="rs-nav" role="tablist" aria-label="Researcher sections">${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="rtab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}"><i class="ic ic-${x.icon}" aria-hidden="true"></i><span>${x.label}</span>${x.badge ? `<em class="${x.hot ? 'hot' : ''}">${x.badge}</em>` : ''}</button>`).join('')}</nav>
       <section class="rs-body" role="tabpanel">${body[tab]}</section>
     </div>`;
+  }
+
+  /** Researcher → Lingerlings: your caught Lingerlings as a 3×3 grid of cards, paged. */
+  lingerlingsHtml(): string {
+    const p = this.p;
+    const caught = SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0);
+    if (!caught.length) return `<div class="card"><h2>Your Lingerlings</h2><p>No Lingerlings yet. Find a signal on the map, bring it into the capture band and Bind it.</p><button class="btn blue" data-act="tab" data-v="explore">Go exploring</button></div>`;
+    const per = 9;
+    const pages = Math.ceil(caught.length / per);
+    this.lingerPage = Math.max(0, Math.min(pages - 1, this.lingerPage));
+    const pageItems = caught.slice(this.lingerPage * per, this.lingerPage * per + per);
+    const totalCaps = caught.reduce((a, s) => a + (p.guide[s.id]?.captures ?? 0), 0);
+    return `<div class="card lgrid-card">
+      <div class="row between lg-head"><div><h2>Your Lingerlings</h2><small class="muted">${caught.length} species · ${totalCaps} captured · tap one for details</small></div>
+        ${pages > 1 ? `<div class="pager"><button class="pg" data-act="lpage" data-d="-1" ${this.lingerPage === 0 ? 'aria-disabled="true" data-why="First page"' : ''} aria-label="Previous page">‹</button><span>${this.lingerPage + 1}/${pages}</span><button class="pg" data-act="lpage" data-d="1" ${this.lingerPage >= pages - 1 ? 'aria-disabled="true" data-why="Last page"' : ''} aria-label="Next page">›</button></div>` : ''}</div>
+      <div class="lgrid">${pageItems.map((s) => {
+        const g = p.guide[s.id];
+        const eq = p.companions.includes(s.id);
+        const b = companionBoost(s.id, p.guide);
+        const ready = s.evolution && evolutionChecks(p, s.id, this.now(), this.tz).ok;
+        return `<button class="lcard hab-${s.habitat} ${eq ? 'eq' : ''}" data-act="entry" data-id="${s.id}" aria-label="${esc(s.name)}${eq ? ', equipped' : ''}">
+          ${eq ? '<span class="eq-ribbon">Equipped</span>' : ''}${ready ? '<span class="evo-dot" title="Ready to evolve"><i class="ic ic-spark"></i></span>' : ''}
+          <span class="lart h-bg-${s.habitat}">${creatureSvg(s.id, { size: 84, variant: !!g?.variants && false })}</span>
+          <b>${esc(s.name)}</b>
+          <span class="lmeta">${rarityChip(s.tier, s.id)}<small>×${copiesOf(p, s.id)}</small></span>
+          ${b ? `<small class="lboost">+${b.amount} ${BOOST_LABEL[b.stat]}</small>` : ''}
+        </button>`;
+      }).join('')}${Array.from({ length: per - pageItems.length }, () => '<span class="lcard empty" aria-hidden="true"><i class="ic ic-lingerling"></i></span>').join('')}</div>
+    </div>`;
+  }
+
+  /** Researcher → Companions: your team, what each one boosts, and the totals. */
+  teamHtml(): string {
+    const p = this.p;
+    const t = teamBonus(p.companions, p.guide);
+    const icon: Record<string, string> = { power: 'ap', perception: 'spark', resolve: 'gilded', focus: 'residue' };
+    const slot = (i: number) => {
+      const id = p.companions[i];
+      if (!id) return `<div class="tslot empty"><span class="tslot-art"><i class="ic ic-team"></i></span><b>Empty slot</b><small class="muted">Equip a Lingerling to gain its ability and a stat boost.</small><button class="btn blue" data-act="rtab" data-v="lingerlings">Choose a Lingerling</button></div>`;
+      const sp = SPECIES_BY_ID[id];
+      const b = companionBoost(id, p.guide);
+      return `<div class="tslot hab-${sp.habitat}"><span class="tslot-art h-bg-${sp.habitat}">${creatureSvg(id, { size: 104, aura: true })}</span>
+        <b>${esc(sp.name)}</b><span class="lmeta">${rarityChip(sp.tier, id)}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span></span>
+        ${b ? `<div class="boost-chip"><i class="ic ic-${icon[b.stat]}" aria-hidden="true"></i> +${b.amount} ${BOOST_LABEL[b.stat]}<small>${b.parts.join(' · ')}</small></div>` : ''}
+        <p class="tslot-ab"><b>${esc(sp.companion.name)}</b> — ${esc(sp.companion.text)} <span class="muted">(cooldown ${sp.companion.cooldown})</span></p>
+        <div class="row" style="gap:6px"><button class="btn" data-act="entry" data-id="${id}">Details</button><button class="btn ghost" data-act="equip" data-id="${id}">Unequip</button></div></div>`;
+    };
+    const baseHp = 30 + 6 * p.attrs.resolve + 3 * (p.level - 1);
+    const baseFocus = 6 + Math.floor(p.attrs.perception / 2);
+    const rows: [string, string, number, number, number, string][] = [
+      ['ap', 'Power', p.attrs.power, t.power, p.attrs.power + t.power, `Probe deals ${12 + 4 * (p.attrs.power + t.power) + p.level - 1} Flux`],
+      ['spark', 'Perception', p.attrs.perception, t.perception, p.attrs.perception + t.perception, `+${3 * (p.attrs.perception + t.perception)}% Bind chance`],
+      ['gilded', 'Resolve', p.attrs.resolve, t.resolve, p.attrs.resolve + t.resolve, `Brace blocks ${Math.round(Math.min(0.9, 0.5 + 0.08 * (p.attrs.resolve + t.resolve)) * 100)}%`],
+      ['note', 'Max HP', baseHp, maxHp(p) - baseHp, maxHp(p), 'from Resolve and level'],
+      ['residue', 'Max Focus', baseFocus, maxFocus(p) - baseFocus, maxFocus(p), 'for Attune and skills'],
+    ];
+    return `<div class="card"><div class="req-head"><h2>Your team</h2><span class="badge">${p.companions.length}/2</span></div>
+        <div class="tslots">${slot(0)}${slot(1)}</div>
+        ${t.pair ? `<p class="pair-banner"><i class="ic ic-spark" aria-hidden="true"></i> Habitat pair! Two ${HABITAT_LABEL[(Object.keys(HABITAT_BOOST) as (keyof typeof HABITAT_BOOST)[]).find((h) => HABITAT_BOOST[h] === t.pair)!]} companions: +1 extra ${BOOST_LABEL[t.pair]}.</p>` : ''}
+      </div>
+      <div class="rs-grid">
+      <div class="card"><h2>Team boosts</h2>
+        <table class="stat-table"><thead><tr><th>Stat</th><th>You</th><th>Team</th><th>Total</th></tr></thead><tbody>
+        ${rows.map(([ic, name, base, add, total, eff]) => `<tr class="${add > 0 ? 'up' : ''}"><td><i class="ic ic-${ic}" aria-hidden="true"></i> ${name}<small>${eff}</small></td><td>${base}</td><td>${add > 0 ? `+${add}` : '—'}</td><td><b>${total}</b></td></tr>`).join('')}
+        </tbody></table>
+        <p class="fine">Team boosts apply in every encounter, on top of the attributes you train in Skills.</p></div>
+      <div class="card"><h2>How boosts work</h2>
+        <ul class="boost-rules">
+          <li><span class="chip h-urban">Urban</span> <i class="ic ic-ap"></i> +Power</li>
+          <li><span class="chip h-transit">Transit</span> <i class="ic ic-spark"></i> +Perception</li>
+          <li><span class="chip h-green">Green</span> <i class="ic ic-gilded"></i> +Resolve (HP and Brace)</li>
+          <li><span class="chip h-water">Water</span> <i class="ic ic-residue"></i> +Max Focus</li>
+        </ul>
+        <p class="fine">Common and Uncommon give +1, Rare and Evolved +2, Ultra Rare and Legendary +3. A mastered Lingerling (5+ captures) adds +1. Two companions from the same habitat earn a +1 pair bonus.</p></div>
+      </div>`;
   }
 
   doExport() {

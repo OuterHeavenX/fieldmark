@@ -476,12 +476,23 @@ try {
     await page.waitForSelector('#v-researcher .evo-line');
     const rsLayout = await page.evaluate(() => { const v = document.querySelector('#v-researcher'); const nav = document.querySelector('.rs-nav').getBoundingClientRect(); const body = document.querySelector('.rs-body').getBoundingClientRect(); return { hScroll: v.scrollWidth > v.clientWidth + 2, navLeft: nav.right <= body.left + 2 }; });
     check('wide Researcher: one screen with a side menu and no sideways scrolling', !rsLayout.hScroll && rsLayout.navLeft, JSON.stringify(rsLayout));
-    for (const tabId of ['profile', 'companions', 'kit', 'goals', 'settings']) {
+    for (const tabId of ['lingerlings', 'profile', 'companions', 'kit', 'goals', 'settings']) {
       await page.click(`[data-act="rtab"][data-v="${tabId}"]`);
       const ok = await page.evaluate(() => { const v = document.querySelector('#v-researcher'); return v.scrollWidth <= v.clientWidth + 2 && !!document.querySelector('.rs-body .card'); });
       if (!ok) check(`Researcher section ${tabId} fits without sideways scrolling`, false);
     }
     check('every Researcher section opens and fits the screen', true);
+    await page.evaluate(() => { const a = window.__fm; ['porchlight-moth', 'crosswalk-choir', 'rainprint', 'railknell', 'curbsprout', 'turnstile-hare', 'hedgewhistle', 'fogloom', 'plugpup', 'coinkoi', 'mossquito'].forEach((id, i) => { a.p.guide[id] = { state: 'cataloged', seen: 2, captures: 1 + (i % 3), firstSeen: 1, copies: 1 + (i % 3) }; }); a.p.companions = ['porchlight-moth', 'fogloom']; a.renderResearcher(); });
+    await page.click('[data-act="rtab"][data-v="lingerlings"]');
+    const grid = await page.evaluate(() => { const cards = [...document.querySelectorAll('.lgrid .lcard:not(.empty)')]; const cols = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size; return { n: cards.length, cols, art: cards.every((c) => !!c.querySelector('svg')), eq: !!document.querySelector('.lcard.eq .eq-ribbon'), pager: !!document.querySelector('.pager') }; });
+    check('Lingerlings section shows a 3x3 grid of art cards with paging', grid.n === 9 && grid.cols === 3 && grid.art && grid.eq && grid.pager, JSON.stringify(grid));
+    await page.screenshot({ path: OUT + '24c-wide-lingerlings.png' });
+    await page.click('[data-act="lpage"][data-d="1"]');
+    check('Lingerlings grid pages forward', (await page.$$('.lgrid .lcard:not(.empty)')).length >= 2);
+    await page.click('[data-act="rtab"][data-v="companions"]');
+    const team = await page.evaluate(() => ({ slots: document.querySelectorAll('.tslot:not(.empty)').length, table: !!document.querySelector('.stat-table tr.up'), boost: document.querySelector('.boost-chip')?.textContent || '' }));
+    check('Companions shows the team with stat boosts and totals', team.slots === 2 && team.table && /Power/.test(team.boost), JSON.stringify(team));
+    await page.screenshot({ path: OUT + '24d-wide-companions.png' });
     await page.click('[data-act="rtab"][data-v="profile"]');
     await page.screenshot({ path: OUT + '24b-wide-researcher-profile.png' });
     await page.click('[data-act="rtab"][data-v="evolution"]');

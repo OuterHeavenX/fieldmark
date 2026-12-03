@@ -169,6 +169,12 @@ An equipped companion evolves in place. Evolved forms have stronger companion ab
 ## Look and feel
 
 - **Palette:** bright, child-friendly colors. The top and bottom bars use a purple-to-pink gradient, cards are white, buttons are coral, sky-blue and gold, and the habitat colors are vivid. Headings are rounded, and outlines are deep indigo instead of brown.
+- **Researcher → Lingerlings:** your caught Lingerlings as a 3×3 grid of art cards, nine per page, each showing rarity, copies, its team boost, an Equipped ribbon and an evolve-ready marker. Tap a card for details or to equip.
+- **Researcher → Companions:** your two team slots, each with its ability and its **team boost**.
+  - Habitat sets the stat: Urban +Power, Transit +Perception, Green +Resolve, Water +max Focus.
+  - Rarity sets the size: Common and Uncommon +1, Rare and Evolved +2, Ultra Rare and Legendary +3.
+  - A mastered Lingerling (5+ captures) adds +1, and two companions from the same habitat add a +1 pair bonus.
+  - A table shows You + Team = Total, with what each stat does.
 - **Researcher:** fits on one screen. A compact header shows level, XP, AP, jars, coins and unspent skill points, and there are six sections: **Skills, Companions, Evolution, Kit & Shop, Goals, Settings**. Wide screens put the section menu on the left with the content on the right, phones get a tab row, and there's no sideways scrolling.
 
 ## Layouts

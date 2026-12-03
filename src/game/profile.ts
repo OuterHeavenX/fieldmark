@@ -10,6 +10,7 @@ import { ABILITIES } from '../data/abilities';
 import { SPECIES_BY_ID } from '../data/species';
 import type { BattleState, PlayerSnapshot } from './battle';
 import { fnv1a } from '../shared/core';
+import { teamBonus } from './companions';
 
 export type Mode = 'live' | 'demo';
 
@@ -84,10 +85,13 @@ export function newProfile(mode: Mode, now: number): Profile {
   return p;
 }
 
+/** Battle stats = attributes + companion team boosts (see companions.ts). */
 export function snapshot(p: Profile): PlayerSnapshot {
-  return { level: p.level, power: p.attrs.power, perception: p.attrs.perception, resolve: p.attrs.resolve, unlocked: [...p.unlocked] };
+  const t = teamBonus(p.companions, p.guide);
+  return { level: p.level, power: p.attrs.power + t.power, perception: p.attrs.perception + t.perception, resolve: p.attrs.resolve + t.resolve, bonusFocus: t.focus, unlocked: [...p.unlocked] };
 }
-export function maxHp(p: Profile): number { return 30 + 6 * p.attrs.resolve + 3 * (p.level - 1); }
+export function maxHp(p: Profile): number { return 30 + 6 * (p.attrs.resolve + teamBonus(p.companions, p.guide).resolve) + 3 * (p.level - 1); }
+export function maxFocus(p: Profile): number { const t = teamBonus(p.companions, p.guide); return 6 + Math.floor((p.attrs.perception + t.perception) / 2) + t.focus; }
 export function xpToNext(level: number): number { return 30 + 20 * level; }
 
 /** HP regenerates outside battle: 1 HP / 4 s; after defeat a 30 s recovery. */
