@@ -118,7 +118,7 @@ Moon phase is computed on the device. Clues are in the Field Guide.
 
 An equipped companion evolves in place. Evolved forms have stronger companion abilities and can't be found in the wild. See **Field Guide → entry → Evolution**, or **Researcher → Evolution Lab**.
 
-**Daily Requests.** Three tasks per local day, for example "Capture 3 Lingerlings", "Capture a Water Lingerling", "Disperse 2", "Brace 2 released charges", "Survey twice". Each pays coins (and sometimes a jar); finishing all three pays +60 coins and +2 jars.
+**Daily Requests.** Tap any request for a plain-language card: what it means, step-by-step how to do it, progress, reward, time until reset, and a "Show me" button that jumps to a matching signal (or runs a Survey). The ⓘ button explains the system. Three tasks per local day, for example "Capture 3 Lingerlings", "Capture a Water Lingerling", "Disperse 2", "Brace 2 released charges", "Survey twice". Each pays coins (and sometimes a jar); finishing all three pays +60 coins and +2 jars.
 
 **AP (Action Points).** Starting an encounter costs AP: Common 1, Uncommon 2, Rare 3, Ultra Rare 4, Legendary 5. Chapter leads cost 1, and the very first is free.
 

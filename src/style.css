@@ -326,3 +326,18 @@ main { flex: 1 1 auto; position: relative; overflow: hidden; }
 }
 @media (min-width: 1200px) { #v-researcher { columns: 3 340px; } }
 .req-pill { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; margin: 8px 0 2px; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); font-size: 14px; cursor: pointer; } .req-pill span { margin-left: auto; font-size: 18px; color: var(--muted); }
+
+/* ---------- Daily Requests: tappable rows + help ---------- */
+.req-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.req-head .info { min-width: 40px; min-height: 40px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper2); font-size: 18px; font-weight: 800; cursor: pointer; }
+.requests > small { display: block; margin: 2px 0 6px; font-size: 12px; }
+button.req { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; margin: 6px 0; min-height: 52px; cursor: pointer; overflow: hidden; font: inherit; }
+button.req:active { background: #fff8e6; }
+button.req.done { background: #f0f8ee; border-color: #b9d8b4; }
+.req-t { display: flex; align-items: flex-start; gap: 4px; font-size: 14px; font-weight: 600; }
+.req-t .chev { margin-left: auto; font-size: 20px; line-height: 1; color: var(--muted); }
+.req-m { font-size: 12px; color: var(--muted); padding-left: 22px; }
+button.req i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent2); }
+button.req.done i { background: var(--good); }
+.how { padding-left: 20px; margin: 4px 0 8px; display: grid; gap: 4px; }
+.tipbox { background: #fff7d6; border: 1.5px solid #e8cf6a; border-radius: 12px; padding: 8px 10px; font-size: 14px; }

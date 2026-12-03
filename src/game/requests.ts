@@ -78,3 +78,80 @@ export function trackBattle(p: Profile, b: BattleState, messages: string[]) {
 export function trackSurvey(p: Profile, messages: string[]) {
   bump(p, (r) => (r.kind === 'survey' ? 1 : 0), messages);
 }
+
+export interface RequestHelp { title: string; what: string; how: string[]; tip: string; go: string }
+
+const HAB_WHERE: Record<string, string> = {
+  urban: 'busy streets, shopfronts, crossings and buildings (orange markers)',
+  water: 'ponds, rivers, fountains, canals and the shore (blue markers)',
+  green: 'parks, gardens, lawns and tree lines (green markers)',
+  transit: 'stations, rail lines, bus and tram stops (purple markers)',
+};
+
+/** Plain-language explanation for a request card. */
+export function requestHelp(r: Request): RequestHelp {
+  switch (r.kind) {
+    case 'capture':
+      return {
+        title: r.text, go: 'Find a signal',
+        what: `Successfully Bind (capture) ${r.target} Lingerlings today. Any species counts, including ones you already have — repeats also give copies for evolution.`,
+        how: ['Tap any signal on the map or in the list.', 'Tap Begin encounter (costs AP).', 'Probe until its Flux bar is at or below 50% — the striped capture band.', 'Attune once or twice to raise your odds, then tap Bind (uses a Field Jar).'],
+        tip: 'Commons are the cheapest (1 AP) and easiest to bind. Bind when the chance is 55% or higher.',
+      };
+    case 'capture-habitat': {
+      const h = r.habitat ?? 'urban';
+      const name = h[0].toUpperCase() + h.slice(1);
+      return {
+        title: r.text, go: `Find a ${name} signal`,
+        what: `Capture one Lingerling whose habitat is ${name}. Every Lingerling belongs to a habitat; ${name} ones gather around ${HAB_WHERE[h]}.`,
+        how: [`Look for ${name}-colored markers on the map, or check the habitat chip when you tap a signal.`, `Not seeing any? Walk toward ${HAB_WHERE[h].split(' (')[0]}, or tap Survey here — surveys near the right terrain pull in matching leads.`, 'Begin the encounter, bring it into the capture band, and Bind.'],
+        tip: 'Habitat comes from the real map around you. In Demo, Marrow Bend has a river (water), a park (green) and a rail line (transit).',
+      };
+    }
+    case 'capture-uncommon':
+      return {
+        title: r.text, go: 'Find an Uncommon signal',
+        what: 'Capture a Lingerling that is Uncommon, Rare, Ultra Rare or Legendary — anything above Common.',
+        how: ['Signals show a rarity badge (UNCOMMON, RARE…) in the list once you know them; unknown ones show it after you tap them.', 'Uncommons cost 2 AP and are a little harder to bind.', 'Use Attune and a companion ability before you Bind.'],
+        tip: 'Gilded Jars (+15%) help with rarer catches — buy them in the Shop or craft them from Residue.',
+      };
+    case 'disperse':
+      return {
+        title: r.text, go: 'Find a signal to disperse',
+        what: `Disperse means releasing a Lingerling instead of capturing it. Do it ${r.target} times today. Each one gives you Residue (crafts Field Jars) and some coins, and uses no jar.`,
+        how: ['Start an encounter with any ordinary signal (not a yellow chapter signal).', 'Probe until its Flux is in the capture band (50% or less).', 'Tap Disperse in the action buttons.'],
+        tip: 'Dispersing is the best way to grind for jars: 3 Residue crafts a Field Jar in Researcher → Field Kit.',
+      };
+    case 'brace':
+      return {
+        title: r.text, go: 'Find a charging Lingerling',
+        what: 'Some Lingerlings charge up a big attack. The Next action box shows "…charging" or "Tuning…", and the heavy hit (the release) lands on their following turn. Bracing at that moment counts.',
+        how: ['Fight a Lingerling that charges — Railknell, Crosswalk Choir, Windowwake, Runnel Otter and Thimbleknight all do.', 'When the Next action says the heavy hit is coming ("Brace now!"), tap Brace.', 'Do it twice today (it can be across different encounters).'],
+        tip: 'A braced release also leaves the Lingerling Exposed: +15% to your next Bind.',
+      };
+    case 'companion':
+      return {
+        title: r.text, go: 'Find a signal',
+        what: `Use your companions' special abilities ${r.target} times in encounters today.`,
+        how: ['Equip up to two captured Lingerlings in Researcher → Companions.', 'In an encounter, tap a companion button under the actions. It is a free extra move — one per turn.', 'Each ability has a short cooldown before you can use it again.'],
+        tip: 'Using companions also makes captures easier — many give Focus, shields or bonus Bind chance.',
+      };
+    case 'survey':
+      return {
+        title: r.text, go: 'Survey now',
+        what: `Survey ${r.target} times today. Surveying means standing still and listening for a new lead — no walking needed.`,
+        how: ['Open Explore and scroll the signal list to the Survey here button.', 'Tap it: a new signal appears near you.', 'Survey recharges after about a minute and a half (faster with more Perception).'],
+        tip: 'Surveys are free (no AP) — a great way to finish this one while waiting for AP to refill.',
+      };
+  }
+}
+
+export const REQUESTS_INFO = {
+  title: 'Daily Requests',
+  lines: [
+    'Every day you get three small tasks. They change at midnight (your local time).',
+    'Progress counts automatically as you play — you never have to claim anything.',
+    'Each finished request pays its reward right away. Finish all three for a bonus of +60 coins and +2 Field Jars.',
+    'Tap any request to see exactly what it means and how to do it.',
+  ],
+};

@@ -398,6 +398,22 @@ try {
     const lay = await page.evaluate(() => { const s = document.querySelector('#sheet').getBoundingClientRect(); const m = document.querySelector('#map').getBoundingClientRect(); return { sheetLeft: s.left, sheetH: s.height, mapW: m.width, overflow: document.documentElement.scrollWidth > innerWidth }; });
     check('wide screen: signal panel sits beside the map', lay.sheetLeft > 500 && lay.mapW < 700 && lay.sheetH > 500 && !lay.overflow, JSON.stringify(lay));
     check('wide screen: Daily Requests shown in the panel', !!(await page.$('#sheet .requests')));
+    await page.click('#sheet button.req');
+    await page.waitForSelector('#modal .req-modal');
+    const helpText = await page.textContent('#modal .req-modal');
+    check('tapping a Daily Request explains what it means and how to do it', /What it means/.test(helpText) && /How to do it/.test(helpText) && /Reward/.test(helpText));
+    await page.screenshot({ path: OUT + '20b-request-help.png' });
+    const go = await page.$('#modal [data-act="req-go"]');
+    if (go) {
+      await go.click();
+      await page.waitForTimeout(400);
+      const after = await page.evaluate(() => ({ modal: !!document.querySelector('#modal .req-modal'), view: window.__fm.view, toast: document.querySelector('#toast')?.textContent || '', sel: window.__fm.selected }));
+      check('"Show me" jumps to a matching signal or explains what to do', !after.modal && after.view === 'explore' && (after.sel || after.toast.length > 10), JSON.stringify(after));
+    }
+    await page.click('#sheet [data-act="req-info"]');
+    await page.waitForSelector('#modal h2');
+    check('the info button explains Daily Requests', /three small tasks/.test(await page.textContent('#modal')));
+    await page.click('#modal [data-act="close"]');
     await page.screenshot({ path: OUT + '20-wide-explore.png' });
     await page.click('.list .sig');
     await page.click('#sigDetail [data-act="begin"]');

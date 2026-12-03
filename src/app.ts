@@ -5,7 +5,7 @@ import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
 import { EVOLVED_LABEL, HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
 import { copiesOf, evolutionChecks, evolve } from './game/evolution';
-import { ensureRequests, trackSurvey } from './game/requests';
+import { ensureRequests, requestHelp, REQUESTS_INFO, trackSurvey, BONUS } from './game/requests';
 import {
   act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
   useCompanion, turnsLeft, type BattleEvent, type BattleState,
@@ -335,6 +335,9 @@ export class App {
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
       case 'evolve': this.evolveNow(t.dataset.id!); break;
+      case 'req': this.openRequest(Number(t.dataset.i)); break;
+      case 'req-info': this.openRequestsInfo(); break;
+      case 'req-go': this.requestGo(Number(t.dataset.i)); break;
       case 'buy': {
         const r = buy(this.p, t.dataset.id as ShopItem['id'], this.now(), this.tz);
         if (r.ok) { sfx.capture(); void this.persist(); const it = SHOP.find((s) => s.id === t.dataset.id)!; this.toast(`Bought: ${it.name}.`); this.openShop(); this.renderKit(); if (this.view === 'battle') this.renderBattle(); if (this.view === 'researcher') this.renderResearcher(); if (this.view === 'explore') this.renderSheet(); }
@@ -865,8 +868,77 @@ export class App {
     const st = this.p.requests;
     if (!st) return '';
     const all = st.done.every(Boolean);
-    return `<div class="requests ${compact ? 'compact' : ''}" aria-label="Daily Requests"><div class="row between"><b>📋 Daily Requests</b><small class="muted">${all ? 'Bonus earned!' : 'All 3 = bonus'}</small></div>
-      ${st.list.map((r, i) => `<div class="req ${st.done[i] ? 'done' : ''}"><span>${st.done[i] ? '✅' : '⬜️'} ${esc(r.text)}</span><span class="muted">${st.progress[i]}/${r.target} · 🪙${r.coins}${r.jars ? ` 🫙${r.jars}` : ''}</span><i style="width:${(100 * st.progress[i]) / r.target}%"></i></div>`).join('')}</div>`;
+    return `<div class="requests ${compact ? 'compact' : ''}" aria-label="Daily Requests">
+      <div class="req-head"><b>📋 Daily Requests</b><button class="info" data-act="req-info" aria-label="What are Daily Requests?">ⓘ</button></div>
+      <small class="muted">${all ? 'All done — bonus earned!' : `Finish all 3 for +${BONUS.coins} coins and +${BONUS.jars} jars · tap one for help`}</small>
+      ${st.list.map((r, i) => `<button class="req ${st.done[i] ? 'done' : ''}" data-act="req" data-i="${i}" aria-label="${esc(r.text)}: ${st.progress[i]} of ${r.target}. Tap for details.">
+        <span class="req-t">${st.done[i] ? '✅' : '⬜️'} ${esc(r.text)}<span class="chev" aria-hidden="true">›</span></span>
+        <span class="req-m">${st.progress[i]}/${r.target} · 🪙 ${r.coins}${r.jars ? ` · 🫙 ${r.jars}` : ''}</span>
+        <i style="width:${(100 * st.progress[i]) / r.target}%"></i></button>`).join('')}</div>`;
+  }
+
+  requestsResetIn(): string {
+    const now = this.now();
+    const next = (localDay(now, this.tz) + 1) * 86_400_000 - this.tz * 60_000;
+    const m = Math.max(0, Math.round((next - now) / 60_000));
+    return `${Math.floor(m / 60)}h ${m % 60}m`;
+  }
+
+  openRequest(i: number) {
+    const st = this.p.requests;
+    if (!st || !st.list[i]) return;
+    const r = st.list[i];
+    const h = requestHelp(r);
+    const done = st.done[i];
+    const pct = Math.round((100 * st.progress[i]) / r.target);
+    this.modal(`<div class="req-modal">
+      <div class="row between"><h2>${done ? '✅ ' : ''}${esc(h.title)}</h2></div>
+      <div class="bar xp" aria-label="Progress ${st.progress[i]} of ${r.target}"><i style="width:${pct}%"></i></div>
+      <p class="row between" style="margin:4px 0 10px"><b>${st.progress[i]} / ${r.target} done</b><span>Reward: 🪙 ${r.coins}${r.jars ? ` + 🫙 ${r.jars} Field Jar` : ''}</span></p>
+      <h3>What it means</h3><p>${esc(h.what)}</p>
+      <h3>How to do it</h3><ol class="how">${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p class="tipbox">💡 ${esc(h.tip)}</p>
+      <p class="fine">${done ? 'Completed — reward already added.' : 'Progress counts automatically; no need to claim.'} New requests in ${this.requestsResetIn()}.</p>
+      <div style="display:grid;gap:8px">${done ? '' : `<button class="btn primary wide" data-act="req-go" data-i="${i}">${esc(h.go)}</button>`}
+      <button class="btn wide" data-act="close">Got it</button></div></div>`);
+  }
+
+  openRequestsInfo() {
+    this.modal(`<h2>📋 ${REQUESTS_INFO.title}</h2>
+      <ul class="how">${REQUESTS_INFO.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      ${this.requestsHtml()}
+      <p class="fine">New requests in ${this.requestsResetIn()}.</p>
+      <button class="btn wide" data-act="close">Close</button>`);
+  }
+
+  /** "Show me": jump to a signal that fits the request (or run a Survey). */
+  requestGo(i: number) {
+    const r = this.p.requests?.list[i];
+    if (!r) return;
+    this.closeModal();
+    this.setView('explore');
+    this.sheetOpen = true;
+    if (r.kind === 'survey') {
+      const ready = this.pos && this.now() >= this.p.lastSurveyAt + surveyCooldownMs(this.p);
+      if (ready) this.survey(); else this.toast(this.pos ? 'Survey is recharging — the button shows the time left.' : 'Survey needs a position first.');
+      this.renderSheet();
+      setTimeout(() => this.root.querySelector('[data-act="survey"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+      return;
+    }
+    const ok = (s: Signal) => s.playable && s.kind !== 'chapter' && (
+      r.kind === 'capture-habitat' ? (s.habitat === r.habitat || SPECIES_BY_ID[s.speciesId].habitat === r.habitat)
+      : r.kind === 'capture-uncommon' ? SPECIES_BY_ID[s.speciesId].tier >= 2 && SPECIES_BY_ID[s.speciesId].tier !== 4
+      : r.kind === 'brace' ? SPECIES_BY_ID[s.speciesId].pattern.some((x) => x.kind === 'charge')
+      : true);
+    const match = this.signals.find(ok);
+    if (match) {
+      this.select(match.id);
+      this.toast(r.kind === 'capture-habitat' ? `This ${r.habitat} signal fits the request.` : r.kind === 'brace' ? 'This one charges up — Brace when it says "Brace now!".' : 'This signal works for the request.');
+    } else {
+      this.renderSheet();
+      this.toast(r.kind === 'capture-habitat' ? `No ${r.habitat} signals in reach right now. Move toward that kind of place, or tap Survey here.` : 'Nothing matching in reach right now — try Survey here or come back next hour.');
+      setTimeout(() => this.root.querySelector('[data-act="survey"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+    }
   }
 
   evolveNow(id: string) {

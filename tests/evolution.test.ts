@@ -3,7 +3,7 @@ import { copiesOf, evolutionChecks, evolve } from '../src/game/evolution';
 import { newProfile, snapshot, claimKey } from '../src/game/profile';
 import { createBattle } from '../src/game/battle';
 import { resolveBattle } from '../src/game/chapter';
-import { ensureRequests, requestsForDay, trackSurvey } from '../src/game/requests';
+import { ensureRequests, requestHelp, requestsForDay, trackSurvey } from '../src/game/requests';
 import { legendaryConditionMet, moonPhase, terrainLeads } from '../src/game/encounters';
 import { playBattle } from './sim';
 
@@ -129,5 +129,21 @@ describe('Daily Requests', () => {
     expect(p.coins - coins0).toBeGreaterThanOrEqual(rewards);
     expect(ensureRequests(p, day)).toBe(false);
     expect(ensureRequests(p, day + 1)).toBe(true);
+  });
+});
+
+describe('Daily Request help', () => {
+  it('every request kind explains what it means, how to do it, and a tip', () => {
+    const kinds = new Set<string>();
+    for (let d = 20000; d < 20300; d++) for (const r of requestsForDay(d)) {
+      kinds.add(r.kind);
+      const h = requestHelp(r);
+      expect(h.what.length, r.kind).toBeGreaterThan(30);
+      expect(h.how.length, r.kind).toBeGreaterThanOrEqual(3);
+      expect(h.tip.length, r.kind).toBeGreaterThan(20);
+      expect(h.go.length, r.kind).toBeGreaterThan(3);
+      if (r.kind === 'capture-habitat') expect(h.what.toLowerCase()).toContain(r.habitat!);
+    }
+    expect(kinds.size).toBe(7);
   });
 });
