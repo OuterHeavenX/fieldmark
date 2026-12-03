@@ -341,3 +341,13 @@ button.req i { position: absolute; left: 0; bottom: 0; height: 4px; background: 
 button.req.done i { background: var(--good); }
 .how { padding-left: 20px; margin: 4px 0 8px; display: grid; gap: 4px; }
 .tipbox { background: #fff7d6; border: 1.5px solid #e8cf6a; border-radius: 12px; padding: 8px 10px; font-size: 14px; }
+
+/* ---------- Evolution requirement cards ---------- */
+.checks { display: grid; gap: 6px; }
+button.check { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; text-align: left; font: inherit; font-size: 13px; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer; }
+button.check.met { background: #f0f8ee; border-color: #b9d8b4; color: var(--good); }
+button.check .chev { margin-left: auto; font-size: 20px; color: var(--muted); }
+button.check:active { background: #fff8e6; }
+.statusline { font-weight: 700; margin: 6px 0 4px; color: var(--accent2); }
+.statusline.met { color: var(--good); }
+.req-head h3 { margin: 10px 0 4px; }

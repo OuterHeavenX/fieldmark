@@ -116,7 +116,7 @@ Moon phase is computed on the device. Clues are in the Field Guide.
 - coins (150–220),
 - for some lines, a time of day: Porchlight Moth at dusk or night, Curbsprout and Skimmerling by day, Mossquito at dawn or dusk.
 
-An equipped companion evolves in place. Evolved forms have stronger companion abilities and can't be found in the wild. See **Field Guide → entry → Evolution**, or **Researcher → Evolution Lab**.
+An equipped companion evolves in place. Evolved forms have stronger companion abilities and can't be found in the wild. Tap any requirement for an explanation card: status (have vs need), what it means, how to get it, a tip, and a "Show me" action. The time-of-day requirement shows a countdown; ⓘ explains evolution overall. See **Field Guide → entry → Evolution**, or **Researcher → Evolution Lab**.
 
 **Daily Requests.** Tap any request for a plain-language card: what it means, step-by-step how to do it, progress, reward, time until reset, and a "Show me" button that jumps to a matching signal (or runs a Survey). The ⓘ button explains the system. Three tasks per local day, for example "Capture 3 Lingerlings", "Capture a Water Lingerling", "Disperse 2", "Brace 2 released charges", "Survey twice". Each pays coins (and sometimes a jar); finishing all three pays +60 coins and +2 jars.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copiesOf, evolutionChecks, evolve } from '../src/game/evolution';
+import { copiesOf, evolutionChecks, evolutionHelp, evolve, minutesUntilPhase } from '../src/game/evolution';
 import { newProfile, snapshot, claimKey } from '../src/game/profile';
 import { createBattle } from '../src/game/battle';
 import { resolveBattle } from '../src/game/chapter';
@@ -145,5 +145,32 @@ describe('Daily Request help', () => {
       if (r.kind === 'capture-habitat') expect(h.what.toLowerCase()).toContain(r.habitat!);
     }
     expect(kinds.size).toBe(7);
+  });
+});
+
+describe('Evolution requirement help', () => {
+  it('every requirement has an explanation card with status and steps', () => {
+    const p = newProfile('demo', DAY);
+    p.guide['porchlight-moth'] = { state: 'cataloged', seen: 2, captures: 2, firstSeen: 0, copies: 2 };
+    const { checks } = evolutionChecks(p, 'porchlight-moth', DAY, 0);
+    expect(checks.map((c) => c.key)).toEqual(['copies', 'level', 'residue', 'coins', 'phase', 'battle']);
+    for (const c of checks) {
+      const h = evolutionHelp(p, 'porchlight-moth', c.key, DAY, 0);
+      expect(h.what.length, c.key).toBeGreaterThan(30);
+      expect(h.how.length, c.key).toBeGreaterThanOrEqual(3);
+      expect(h.status.length, c.key).toBeGreaterThan(5);
+    }
+    expect(evolutionHelp(p, 'porchlight-moth', 'copies', DAY, 0).status).toBe('You have 2 — need 4.');
+    expect(evolutionHelp(p, 'porchlight-moth', 'copies', DAY, 0).go).toBe('find-species');
+    expect(evolutionHelp(p, 'porchlight-moth', 'residue', DAY, 0).go).toBe('disperse');
+  });
+  it('time-of-day requirement counts down to the next window', () => {
+    // DAY is 12:00 UTC; with tz 0, dusk starts at 17:00 → 300 minutes
+    expect(minutesUntilPhase(['dusk', 'night'], DAY, 0)).toBe(300);
+    expect(minutesUntilPhase(['day'], DAY, 0)).toBe(0);
+    expect(minutesUntilPhase(['dawn'], DAY, 0)).toBe(17 * 60);
+    const p = newProfile('demo', DAY);
+    p.guide['porchlight-moth'] = { state: 'cataloged', seen: 1, captures: 1, firstSeen: 0 };
+    expect(evolutionHelp(p, 'porchlight-moth', 'phase', DAY, 0).status).toBe('Opens in 5h 0m (your local time).');
   });
 });

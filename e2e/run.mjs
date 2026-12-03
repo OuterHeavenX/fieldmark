@@ -424,6 +424,17 @@ try {
     await page.evaluate(() => { const a = window.__fm; a.p.battle = null; a.p.guide['turnstile-hare'] = { state: 'cataloged', seen: 5, captures: 5, firstSeen: 1, copies: 4 }; a.p.level = 6; a.p.residue = 20; a.p.coins = 400; a.persist(); a.setView('guide'); a.openEntry('turnstile-hare'); });
     await page.waitForSelector('#modal [data-act="evolve"]');
     await page.screenshot({ path: OUT + '22-evolution-ready.png' });
+    await page.click('#modal button.check[data-k="residue"]');
+    await page.waitForSelector('#modal .req-modal');
+    const evoHelp = await page.textContent('#modal .req-modal');
+    check('tapping an evolution requirement explains it', /What it means/.test(evoHelp) && /How to get it/.test(evoHelp) && /Residue/.test(evoHelp));
+    await page.screenshot({ path: OUT + '22b-evolution-help.png' });
+    await page.click('#modal [data-act="entry"]');
+    await page.waitForSelector('#modal [data-act="evolve"]');
+    await page.click('#modal [data-act="evo-info"]');
+    check('the evolution info button explains how evolution works', /copies/.test(await page.textContent('#modal')));
+    await page.click('#modal [data-act="entry"]');
+    await page.waitForSelector('#modal [data-act="evolve"]');
     await page.click('#modal [data-act="evolve"]');
     await page.waitForSelector('#modal .evo-stage');
     await page.waitForTimeout(2300);

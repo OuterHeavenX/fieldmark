@@ -4,7 +4,7 @@ import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
 import { EVOLVED_LABEL, HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
-import { copiesOf, evolutionChecks, evolve } from './game/evolution';
+import { copiesOf, evolutionChecks, evolutionHelp, evolve, EVOLUTION_INFO, type EvoKey } from './game/evolution';
 import { ensureRequests, requestHelp, REQUESTS_INFO, trackSurvey, BONUS } from './game/requests';
 import {
   act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
@@ -329,13 +329,16 @@ export class App {
       case 'result-guide': this.closeModal(); this.setView('guide'); this.openEntry(t.dataset.id!); break;
       case 'gfilter-h': this.guideFilter.hab = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-s': this.guideFilter.state = t.dataset.v as any; this.renderGuide(); break;
-      case 'entry': this.openEntry(t.dataset.id!); break;
+      case 'entry': this.openEntry(t.dataset.id!); if (t.dataset.scroll) setTimeout(() => this.root.querySelector('#modal .evo-row')?.scrollIntoView({ block: 'center' }), 30); break;
       case 'equip': this.doEquip(t.dataset.id!); break;
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
       case 'evolve': this.evolveNow(t.dataset.id!); break;
       case 'req': this.openRequest(Number(t.dataset.i)); break;
+      case 'evo-req': this.openEvoReq(t.dataset.id!, t.dataset.k as EvoKey); break;
+      case 'evo-info': this.openEvoInfo(t.dataset.id); break;
+      case 'evo-go': this.evoGo(t.dataset.id!, t.dataset.go!); break;
       case 'req-info': this.openRequestsInfo(); break;
       case 'req-go': this.requestGo(Number(t.dataset.i)); break;
       case 'buy': {
@@ -794,7 +797,7 @@ export class App {
         <div class="bar xp"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
         <p><b>${p.skillPoints}</b> skill point${p.skillPoints === 1 ? '' : 's'} available — earned at each level-up.</p></div>
       <div class="card">${this.requestsHtml()}</div>
-      <div class="card"><h2>Evolution Lab</h2>
+      <div class="card"><div class="req-head"><h2>Evolution Lab</h2><button class="info" data-act="evo-info" aria-label="How evolution works">ⓘ</button></div>
         <p class="fine">Collect copies (duplicate captures) to evolve. Evolving uses all but one copy, plus Residue and coins, and needs a minimum level — some lines only evolve at certain times of day.</p>
         ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready">✨ Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>
       <div class="card"><h2>Field Kit</h2>
@@ -941,6 +944,43 @@ export class App {
     }
   }
 
+  openEvoReq(id: string, key: EvoKey) {
+    const h = evolutionHelp(this.p, id, key, this.now(), this.tz);
+    const met = evolutionChecks(this.p, id, this.now(), this.tz).checks.find((c) => c.key === key)?.met;
+    this.modal(`<div class="req-modal">
+      <div class="row" style="gap:10px">${creatureSvg(id, { size: 56, flat: true })}<h2>${met ? '✅ ' : ''}${esc(h.title)}</h2></div>
+      <p class="statusline ${met ? 'met' : ''}">${met ? 'Met · ' : ''}${esc(h.status)}</p>
+      <h3>What it means</h3><p>${esc(h.what)}</p>
+      <h3>How to get it</h3><ol class="how">${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p class="tipbox">💡 ${esc(h.tip)}</p>
+      <div style="display:grid;gap:8px">${!met && h.go ? `<button class="btn primary wide" data-act="evo-go" data-id="${id}" data-go="${h.go}">${esc(h.goLabel)}</button>` : ''}
+      <button class="btn wide" data-act="entry" data-id="${id}" data-scroll="evo">← Back to evolution</button></div></div>`);
+  }
+
+  openEvoInfo(id?: string) {
+    this.modal(`<h2>✨ How evolution works</h2><ul class="how">${EVOLUTION_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <div style="display:grid;gap:8px">${id ? `<button class="btn wide" data-act="entry" data-id="${id}" data-scroll="evo">← Back</button>` : '<button class="btn wide" data-act="close">Close</button>'}</div>`);
+  }
+
+  evoGo(id: string, go: string) {
+    const sp = SPECIES_BY_ID[id];
+    this.closeModal();
+    if (go === 'battle') { this.setView('battle'); return; }
+    if (go === 'shop') { this.openShop(); return; }
+    this.setView('explore');
+    this.sheetOpen = true;
+    const playable = this.signals.filter((s) => s.playable && s.kind !== 'chapter');
+    const match = go === 'find-species' ? playable.find((s) => s.speciesId === id) : playable[0];
+    if (match) {
+      this.select(match.id);
+      this.toast(go === 'find-species' ? `A ${sp.name} is in reach.` : go === 'disperse' ? 'Bring it into the capture band, then tap Disperse.' : 'This signal is in reach.');
+      return;
+    }
+    this.renderSheet();
+    this.toast(go === 'find-species' ? `No ${sp.name} in reach right now. Try Survey here, look around ${sp.habitat} places, or check back next hour.` : 'Nothing in reach right now — try Survey here or come back next hour.');
+    setTimeout(() => this.root.querySelector('[data-act="survey"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  }
+
   evolveNow(id: string) {
     const before = SPECIES_BY_ID[id];
     const r = evolve(this.p, id, this.now(), this.tz);
@@ -967,9 +1007,9 @@ export class App {
     const to = SPECIES_BY_ID[s.evolution.to];
     const known = !!this.p.guide[to.id];
     const { checks, ok } = evolutionChecks(this.p, id, this.now(), this.tz);
-    return `<h3>Evolution</h3>
+    return `<div class="req-head"><h3>Evolution</h3><button class="info" data-act="evo-info" data-id="${id}" aria-label="How evolution works">ⓘ</button></div>
       <div class="evo-row"><div class="portrait">${creatureSvg(id, { size: 64, flat: true })}</div><span class="arrow">➜</span><div class="portrait">${creatureSvg(to.id, { size: 64, silhouette: !known })}</div><div><b>${known ? esc(to.name) : '???'}</b><div class="muted" style="font-size:12px">${known ? esc(to.companion.name) + ': ' + esc(to.companion.text) : 'Evolve to discover it.'}</div></div></div>
-      <ul class="checks">${checks.map((c) => `<li class="${c.met ? 'met' : ''}">${c.met ? '✅' : '⬜️'} ${esc(c.label)}</li>`).join('')}</ul>
+      <div class="checks">${checks.map((c) => `<button class="check ${c.met ? 'met' : ''}" data-act="evo-req" data-id="${id}" data-k="${c.key}" aria-label="${esc(c.label)}${c.met ? ' (met)' : ''}. Tap for details."><span>${c.met ? '✅' : '⬜️'} ${esc(c.label)}</span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div>
       <button class="btn ${ok ? 'primary' : ''} wide" data-act="evolve" data-id="${id}" ${ok ? '' : `aria-disabled="true" data-why="${esc(checks.find((c) => !c.met)?.label ?? '')}"`}>✨ Evolve</button>`;
   }
 
