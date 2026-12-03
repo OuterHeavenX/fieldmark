@@ -1,12 +1,15 @@
 /** Compact canvas renderer with a subdued field-journal palette and bright signals. */
 import type { MapFeature } from './types';
 
-export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean; icon?: HTMLImageElement | null; variant?: boolean; rarity?: number }
+export interface DrawSignal { id: string; x: number; y: number; color: string; selected: boolean; playable: boolean; chime: boolean; known: boolean; icon?: HTMLImageElement | null; variant?: boolean; rarity?: number; /** never clustered (chapter / selected) */ pinned?: boolean }
 
-const PAL = {
-  paper: '#efe6d0', urban: '#e7dcc2', green: '#c5d49f', greenHatch: '#a9bd7c', water: '#9cc2cb', waterEdge: '#6f9aa6',
-  building: '#d8cbae', buildingEdge: '#bfae8b', minor: '#fbf6e9', minorEdge: '#c2b28f', road: '#f7e7b5', roadEdge: '#a8915e',
-  path: '#8c7a55', rail: '#4e4337', ink: '#3a3226',
+type Pal = Record<'paper' | 'urban' | 'green' | 'greenHatch' | 'water' | 'waterEdge' | 'building' | 'buildingEdge' | 'minor' | 'minorEdge' | 'road' | 'roadEdge' | 'path' | 'rail' | 'ink' | 'vignette' | 'shimmer', string>;
+/** Field-journal palettes that follow the player's local time of day. */
+const PALS: Record<'dawn' | 'day' | 'dusk' | 'night', Pal> = {
+  day: { paper: '#efe6d0', urban: '#e7dcc2', green: '#c5d49f', greenHatch: 'rgba(120,150,80,.35)', water: '#9cc2cb', waterEdge: '#6f9aa6', building: '#d8cbae', buildingEdge: '#bfae8b', minor: '#fbf6e9', minorEdge: '#c2b28f', road: '#f7e7b5', roadEdge: '#a8915e', path: '#8c7a55', rail: '#4e4337', ink: '#3a3226', vignette: 'rgba(120,96,60,0.22)', shimmer: 'rgba(255,255,255,.7)' },
+  dawn: { paper: '#f1dfd0', urban: '#ead2c0', green: '#c4cf9d', greenHatch: 'rgba(130,140,80,.35)', water: '#a7c2cf', waterEdge: '#7f9cae', building: '#dcc4b0', buildingEdge: '#c3a68e', minor: '#fcf1ea', minorEdge: '#c9ab96', road: '#f8dcc0', roadEdge: '#ad8a6a', path: '#93775c', rail: '#56463d', ink: '#3a3226', vignette: 'rgba(160,90,70,0.22)', shimmer: 'rgba(255,240,230,.75)' },
+  dusk: { paper: '#e6cfae', urban: '#dbc19c', green: '#aebb80', greenHatch: 'rgba(110,120,60,.4)', water: '#8aa9b6', waterEdge: '#5f8091', building: '#cbb08b', buildingEdge: '#a78b66', minor: '#f2e3c6', minorEdge: '#b1956c', road: '#f2cf8e', roadEdge: '#9a7444', path: '#7d6544', rail: '#4a3a2c', ink: '#3a2c1e', vignette: 'rgba(120,60,30,0.32)', shimmer: 'rgba(255,220,170,.7)' },
+  night: { paper: '#1f2437', urban: '#262c43', green: '#23372b', greenHatch: 'rgba(90,140,100,.25)', water: '#1c3450', waterEdge: '#36587c', building: '#30364f', buildingEdge: '#454c6c', minor: '#464c6a', minorEdge: '#2a2f45', road: '#8a7a52', roadEdge: '#363a50', path: '#6d6c8c', rail: '#9aa0c0', ink: '#d8d4c4', vignette: 'rgba(0,0,10,0.45)', shimmer: 'rgba(200,220,255,.45)' },
 };
 
 export class MapRenderer {
@@ -21,6 +24,12 @@ export class MapRenderer {
   offsetY = 0;
   metersPerUnit = 40075016;
   reducedMotion = false;
+  phase: 'dawn' | 'day' | 'dusk' | 'night' = 'day';
+  clusters: { x: number; y: number; wx: number; wy: number; ids: string[] }[] = [];
+  onCluster: (c: { wx: number; wy: number; ids: string[] }) => void = () => {};
+  private t = 0;
+  private hatch: CanvasPattern | null = null;
+  private hatchFor = '';
   onTap: (id: string | null) => void = () => {};
   onPan: () => void = () => {};
   private dpr = 1;
@@ -47,7 +56,9 @@ export class MapRenderer {
       const d = this.drag; this.drag = null;
       if (d && !d.moved) {
         const r = canvas.getBoundingClientRect();
-        this.onTap(this.hit(e.clientX - r.left, e.clientY - r.top));
+        const h = this.hit(e.clientX - r.left, e.clientY - r.top);
+        if (h?.startsWith('cluster:')) this.onCluster(this.clusters[Number(h.slice(8))]);
+        else this.onTap(h);
       }
     });
     canvas.addEventListener('pointercancel', () => { this.drag = null; });
@@ -64,6 +75,10 @@ export class MapRenderer {
   }
 
   hit(px: number, py: number): string | null {
+    for (let i = 0; i < this.clusters.length; i++) {
+      const c = this.clusters[i];
+      if ((c.x - px) ** 2 + (c.y - py) ** 2 < 26 * 26) return 'cluster:' + i;
+    }
     let best: string | null = null, bd = 30 * 30;
     for (const s of this.signals) {
       const [x, y] = this.toScreen(s.x, s.y);
@@ -102,6 +117,52 @@ export class MapRenderer {
     c.fillStyle = fill;
     c.fill('evenodd');
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); }
+    const pal = PALS[this.phase];
+    if (kind === 'green') {
+      if (!this.hatch || this.hatchFor !== pal.greenHatch) {
+        const oc = document.createElement('canvas'); oc.width = oc.height = 12;
+        const o = oc.getContext('2d')!; o.strokeStyle = pal.greenHatch; o.lineWidth = 1.4;
+        o.beginPath(); o.moveTo(0, 12); o.lineTo(12, 0); o.moveTo(-3, 3); o.lineTo(3, -3); o.moveTo(9, 15); o.lineTo(15, 9); o.stroke();
+        this.hatch = c.createPattern(oc, 'repeat'); this.hatchFor = pal.greenHatch;
+      }
+      if (this.hatch) { c.fillStyle = this.hatch; c.fill('evenodd'); }
+    }
+    if (kind === 'water') {
+      // gentle moving shimmer strokes, only where there is water
+      c.strokeStyle = pal.shimmer; c.lineWidth = 1.4; c.lineCap = 'round';
+      const drift = this.reducedMotion ? 0 : this.t / 900;
+      for (let gy = 10; gy < this.h; gy += 30) for (let gx = (gy / 30) % 2 ? 18 : 0; gx < this.w; gx += 44) {
+        if (!c.isPointInPath(gx * this.dpr, gy * this.dpr, 'evenodd')) continue;
+        const ox = Math.sin(drift + gx * 0.13 + gy * 0.07) * 5;
+        const a = 0.35 + 0.35 * Math.sin(drift * 1.7 + gx + gy);
+        c.globalAlpha = Math.max(0.1, a);
+        c.beginPath(); c.moveTo(gx + ox - 6, gy); c.quadraticCurveTo(gx + ox, gy - 3, gx + ox + 6, gy); c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
+  /** Night: warm lit windows in a deterministic subset of buildings. */
+  private litWindows() {
+    const c = this.ctx;
+    const vb = this.viewBounds();
+    let i = 0;
+    for (const f of this.feats) {
+      if (f.kind !== 'building' || !f.rings) continue;
+      i++;
+      if (f.bbox[2] < vb.minX || f.bbox[0] > vb.maxX || f.bbox[3] < vb.minY || f.bbox[1] > vb.maxY) continue;
+      if (i % 3 === 0) continue;
+      const [x0, y0] = this.toScreen(f.bbox[0], f.bbox[1]);
+      const [x1, y1] = this.toScreen(f.bbox[2], f.bbox[3]);
+      const w = x1 - x0, h = y1 - y0;
+      if (w < 6 || h < 6) continue;
+      const n = Math.min(4, Math.max(1, Math.floor((w * h) / 140)));
+      for (let k = 0; k < n; k++) {
+        const fx = ((i * 37 + k * 53) % 70) / 100 + 0.15, fy = ((i * 19 + k * 29) % 70) / 100 + 0.15;
+        c.fillStyle = (i + k) % 4 === 0 ? 'rgba(255,240,190,.95)' : 'rgba(255,205,110,.85)';
+        c.fillRect(x0 + w * fx - 1.5, y0 + h * fy - 1.5, 3, 3);
+      }
+    }
   }
 
   private lines(kind: string, width: number, color: string, dash: number[] = []) {
@@ -121,6 +182,9 @@ export class MapRenderer {
 
   draw(t: number) {
     const c = this.ctx;
+    this.t = t;
+    const PAL = PALS[this.phase];
+    const night = this.phase === 'night';
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.fillStyle = PAL.paper;
     c.fillRect(0, 0, this.w, this.h);
@@ -129,6 +193,11 @@ export class MapRenderer {
     this.polys('water', PAL.water, PAL.waterEdge);
     this.lines('waterway', 3, PAL.water);
     this.polys('building', PAL.building, PAL.buildingEdge);
+    if (night) {
+      this.litWindows();
+      this.lines('road', 26, 'rgba(255,190,100,0.10)');
+      this.lines('minor', 16, 'rgba(255,190,100,0.06)');
+    }
     this.lines('path', 1.4, PAL.path, [3, 4]);
     this.lines('minor', 6, PAL.minorEdge);
     this.lines('minor', 4.2, PAL.minor);
@@ -144,13 +213,13 @@ export class MapRenderer {
     }
     // paper grain vignette
     const g = c.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.3, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.75);
-    g.addColorStop(0, 'rgba(255,250,235,0)'); g.addColorStop(1, 'rgba(120,96,60,0.22)');
+    g.addColorStop(0, 'rgba(255,250,235,0)'); g.addColorStop(1, PAL.vignette);
     c.fillStyle = g; c.fillRect(0, 0, this.w, this.h);
 
     if (this.player) {
       const [px, py] = this.toScreen(this.player.x, this.player.y);
       if (this.radiusPx > 0) {
-        c.setLineDash([6, 6]); c.strokeStyle = 'rgba(58,50,38,0.45)'; c.lineWidth = 1.5;
+        c.setLineDash([6, 6]); c.strokeStyle = night ? 'rgba(220,215,200,0.4)' : 'rgba(58,50,38,0.45)'; c.lineWidth = 1.5;
         c.beginPath(); c.arc(px, py, this.radiusPx, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
       }
       if (this.player.accPx > 8) {
@@ -158,7 +227,35 @@ export class MapRenderer {
       }
     }
     const pulse = this.reducedMotion ? 0.5 : (Math.sin(t / 420) + 1) / 2;
+    // cluster markers that overlap on screen (chapter/selected stay separate)
+    const clustered = new Set<string>();
+    const groups: { x: number; y: number; wx: number; wy: number; items: DrawSignal[] }[] = [];
     for (const s of this.signals) {
+      if (s.pinned) continue;
+      const [x, y] = this.toScreen(s.x, s.y);
+      if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) continue;
+      const gp = groups.find((g) => (g.x - x) ** 2 + (g.y - y) ** 2 < 24 * 24);
+      if (gp) { gp.items.push(s); gp.x = (gp.x * (gp.items.length - 1) + x) / gp.items.length; gp.y = (gp.y * (gp.items.length - 1) + y) / gp.items.length; gp.wx = (gp.wx * (gp.items.length - 1) + s.x) / gp.items.length; gp.wy = (gp.wy * (gp.items.length - 1) + s.y) / gp.items.length; }
+      else groups.push({ x, y, wx: s.x, wy: s.y, items: [s] });
+    }
+    this.clusters = [];
+    for (const g of groups) if (g.items.length > 1) { g.items.forEach((s) => clustered.add(s.id)); this.clusters.push({ x: g.x, y: g.y, wx: g.wx, wy: g.wy, ids: g.items.map((s) => s.id) }); }
+    for (const cl of this.clusters) {
+      const items = this.signals.filter((s) => cl.ids.includes(s.id));
+      const top = items.reduce((m, s) => ((s.rarity ?? 1) > (m.rarity ?? 1) && s.rarity !== 4 ? s : m), items[0]);
+      const { x, y } = cl;
+      const grd = c.createRadialGradient(x, y, 2, x, y, 30);
+      grd.addColorStop(0, hexA(top.color, 0.8)); grd.addColorStop(1, hexA(top.color, 0));
+      c.fillStyle = grd; c.beginPath(); c.arc(x, y, 30, 0, Math.PI * 2); c.fill();
+      if ((top.rarity ?? 1) >= 3 && top.rarity !== 4) { c.strokeStyle = top.rarity === 6 ? '#e7a514' : top.rarity === 5 ? '#c03aa8' : '#2e6fd1'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 21 + pulse * 3, 0, Math.PI * 2); c.stroke(); }
+      // stacked look: two offset discs behind
+      for (const [dx, dy] of [[5, -4], [2.5, -2]]) { c.fillStyle = '#fbf6e8'; c.strokeStyle = '#2a2418'; c.lineWidth = 2; c.beginPath(); c.arc(x + dx, y + dy, 15, 0, Math.PI * 2); c.fill(); c.stroke(); }
+      c.fillStyle = top.color; c.strokeStyle = '#2a2418'; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 15, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#1d1a14'; c.font = 'bold 14px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(String(cl.ids.length), x, y + 0.5);
+    }
+    for (const s of this.signals) {
+      if (clustered.has(s.id)) continue;
       const [x, y] = this.toScreen(s.x, s.y);
       if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) continue;
       const a = s.playable ? 1 : 0.45;

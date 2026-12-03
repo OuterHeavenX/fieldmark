@@ -1,4 +1,5 @@
 import './style.css';
+import './icons.css';
 import { creatureDataUrl, creatureSvg } from './art/creatures';
 import { backdropSvg } from './art/backdrops';
 import { sfx, setMuted } from './audio';
@@ -32,7 +33,7 @@ type View = 'explore' | 'battle' | 'guide' | 'researcher';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const HAB_COLOR: Record<Habitat, string> = { urban: '#ff8a3d', water: '#33b6e0', green: '#5fd16a', transit: '#b07cff', neutral: '#cfc4ad' };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-const INTENT_ICON: Record<string, string> = { strike: '⚔︎', charge: '⏳', release: '💥', drain: '🌀', surge: '⬆︎', flicker: '◌', gather: '✧' };
+const INTENT_ICON: Record<string, string> = { strike: '⚔︎', charge: '⏳', release: '💥', drain: '🌀', surge: '⬆︎', flicker: '<i class="ic ic-residue" aria-hidden="true"></i>', gather: '✧' };
 
 const ICONS = {
   explore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>',
@@ -58,6 +59,8 @@ export class App {
   view: View = 'explore';
   busy = false;
   lastBattle: BattleState | null = null;
+  /** Visual effects to play on the next battle render (cleared after use). */
+  fx: { action?: AbilityId; enemy?: string | null; companion?: string } | null = null;
   sheetOpen = true;
   follow = true;
   guideFilter: { hab: Habitat | 'all'; state: 'all' | 'unknown' | 'observed' | 'cataloged' } = { hab: 'all', state: 'all' };
@@ -146,6 +149,15 @@ export class App {
     this.renderer = new MapRenderer(canvas);
     this.renderer.onTap = (id) => { if (id) { this.select(id); } };
     this.renderer.onPan = () => { this.follow = false; };
+    this.renderer.onCluster = (cl) => {
+      // zoom in on a stack of signals; at max zoom, just select the first one
+      if (this.renderer.zoom >= 17.6) { this.select(cl.ids[0]); return; }
+      this.follow = false;
+      this.renderer.cx = cl.wx; this.renderer.cy = cl.wy;
+      this.renderer.zoom = Math.min(18, this.renderer.zoom + 1);
+      this.refreshSignals();
+      this.toast(`${cl.ids.length} signals here — zoomed in.`);
+    };
     new ResizeObserver(() => { this.renderer.resize(); this.updateSheetHeight(); }).observe(canvas);
     matchMedia('(min-width: 760px)').addEventListener?.('change', () => { this.renderer.resize(); this.updateSheetHeight(); this.renderSheet(); });
     const loop = (t: number) => {
@@ -188,7 +200,8 @@ export class App {
     else { this.locMessage = ''; this.loc.start(); }
     this.renderAll();
     this.restock();
-    if (this.p.battle) this.setView('battle');
+    if (this.p.battle?.outcome) { this.setView('battle'); void this.finishBattle(); }
+    else if (this.p.battle) this.setView('battle');
     else this.setView('explore');
   }
 
@@ -279,7 +292,8 @@ export class App {
     r.player.accPx = this.pos.accuracy * pxPerM;
     r.radiusPx = PLAY_RADIUS_M * pxPerM;
     r.reducedMotion = this.reducedMotion;
-    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId], icon: this.p.guide[s.speciesId] ? this.icon(s.speciesId) : null, variant: s.variant, rarity: SPECIES_BY_ID[s.speciesId].tier }));
+    r.signals = this.signals.map((s) => ({ id: s.id, x: lonToX(s.lon), y: latToY(s.lat), color: s.kind === 'chapter' ? '#ffd23d' : HAB_COLOR[s.habitat], selected: s.id === this.selected, playable: s.playable, chime: s.chime, known: !!this.p.guide[s.speciesId], icon: this.p.guide[s.speciesId] ? this.icon(s.speciesId) : null, variant: s.variant, rarity: SPECIES_BY_ID[s.speciesId].tier, pinned: s.kind === 'chapter' || s.id === this.selected }));
+    r.phase = phaseOfHour(new Date().getHours());
     this.renderSheet();
   }
 
@@ -411,7 +425,7 @@ export class App {
     if (!el || !this.p) return;
     const ap = currentAp(this.p, this.now());
     const jars = this.p.battle ? (this.p.battle.jars ?? this.p.jars) : this.p.jars;
-    el.innerHTML = `<span>⚡ <b>${ap}</b><small>/${apMax(this.p)}</small></span><span>🫙 <b>${jars}</b></span><span class="coins">🪙 <b>${this.p.coins}</b></span>`;
+    el.innerHTML = `<span><i class="ic ic-ap" aria-hidden="true"></i> <b>${ap}</b><small>/${apMax(this.p)}</small></span><span><i class="ic ic-jar" aria-hidden="true"></i> <b>${jars}</b></span><span class="coins"><i class="ic ic-coin" aria-hidden="true"></i> <b>${this.p.coins}</b></span>`;
     el.setAttribute('aria-label', `${ap} of ${apMax(this.p)} Action Points, ${jars} Field Jars, ${this.p.coins} coins. Open the shop.`);
   }
 
@@ -466,7 +480,7 @@ export class App {
     html += `<div class="row between"><div><b>${esc(info.title)}</b><div class="muted" style="font-size:13px">${esc(info.hint)}</div></div></div>`;
     if (this.sheetOpen) {
       if (matchMedia('(min-width: 760px)').matches) html += this.requestsHtml(true);
-      else if (this.p.requests) { const st = this.p.requests; const n = st.done.filter(Boolean).length; html += `<button class="req-pill" data-act="tab" data-v="researcher">📋 Daily Requests <b>${n}/3</b>${st.bonus ? ' · bonus earned' : ''} <span aria-hidden="true">›</span></button>`; }
+      else if (this.p.requests) { const st = this.p.requests; const n = st.done.filter(Boolean).length; html += `<button class="req-pill" data-act="tab" data-v="researcher"><i class="ic ic-requests" aria-hidden="true"></i> Daily Requests <b>${n}/3</b>${st.bonus ? ' · bonus earned' : ''} <span aria-hidden="true">›</span></button>`; }
     }
     if (this.sheetOpen) {
       if (sel) {
@@ -484,7 +498,7 @@ export class App {
             <div class="muted" style="font-size:13px">${sel.kind === 'chapter' ? 'Right beside you' : `≈ ${fmtDist(sel.distance)} away · ${sel.playable ? 'within reach from here' : 'out of reach'}`}</div></div></div>
           <p style="margin:4px 0 8px"><i>“${esc(sel.clue)}”</i></p>
           ${this.p.battle ? '<p class="muted">Finish your current encounter first.</p>' : ''}
-          <button class="btn primary wide" data-act="begin" data-id="${sel.id}" ${can ? '' : `aria-disabled="true" data-why="${why}"`}>${recovering ? `Catching your breath… ${Math.ceil((this.p.recoverUntil - now) / 1000)}s` : !apOk ? `Need ${cost} AP · next in ${fmtClock(msToNextAp(this.p, now))}` : `Begin encounter · ${cost ? `⚡${cost} AP` : 'free'}`}</button>
+          <button class="btn primary wide" data-act="begin" data-id="${sel.id}" ${can ? '' : `aria-disabled="true" data-why="${why}"`}>${recovering ? `Catching your breath… ${Math.ceil((this.p.recoverUntil - now) / 1000)}s` : !apOk ? `Need ${cost} AP · next in ${fmtClock(msToNextAp(this.p, now))}` : `Begin encounter · ${cost ? `<i class="ic ic-ap" aria-hidden="true"></i>${cost} AP` : 'free'}`}</button>
           ${tier >= 3 && SPECIES_BY_ID[sel.speciesId].escapeAfter ? `<p class="fine"><b>${RARITY[tier].label}:</b> it will slip away after ${SPECIES_BY_ID[sel.speciesId].escapeAfter} turns. Bring jars and a plan.</p>` : ''}
           <p class="fine">Signals are impressions, not destinations — play them from wherever you're standing safely.</p></div>`;
       }
@@ -495,8 +509,8 @@ export class App {
         : `<li class="muted">${this.pos ? 'No signals right now.' : 'Signals appear once you have a position.'}</li>`) + `</ul>`;
       html += `<div class="row" style="margin-top:8px"><button class="btn wide" data-act="survey" ${!this.pos || cd > 0 ? `aria-disabled="true" data-why="${!this.pos ? 'Needs a position' : 'Survey recharging'}"` : ''}>Survey here${cd > 0 ? ` · ${Math.ceil(cd / 1000)}s` : ''}<small>Stand still and listen for a new lead</small></button></div>`;
       const apNow = currentAp(this.p, now);
-      html += `<div class="kitline" aria-label="Field kit"><span>⚡ AP <b>${apNow}</b>/${apMax(this.p)}${apNow < apMax(this.p) ? ` <small>+1 in ${fmtClock(msToNextAp(this.p, now))}</small>` : ''}</span><span>🫙 <b>${this.p.jars}</b> jars</span>${this.p.gilded ? `<span>✨ <b>${this.p.gilded}</b> gilded</span>` : ''}<span>◌ <b>${this.p.residue}</b> residue</span><span>🪙 <b>${this.p.coins}</b></span><button class="linkbtn" data-act="shop">🛒 Shop</button></div>`;
-      if (this.p.jars === 0 && !this.p.gilded) html += `<p class="note warn" style="margin:6px 0">Out of Field Jars. <b>Disperse</b> Lingerlings for Residue and craft jars in Researcher (${JAR_COST} Residue each), buy them in the <button class="linkbtn" data-act="shop">🛒 Shop</button>, or wait for tomorrow's restock (+${DAILY_JARS}).</p>`;
+      html += `<div class="kitline" aria-label="Field kit"><span><i class="ic ic-ap" aria-hidden="true"></i> AP <b>${apNow}</b>/${apMax(this.p)}${apNow < apMax(this.p) ? ` <small>+1 in ${fmtClock(msToNextAp(this.p, now))}</small>` : ''}</span><span><i class="ic ic-jar" aria-hidden="true"></i> <b>${this.p.jars}</b> jars</span>${this.p.gilded ? `<span><i class="ic ic-gilded" aria-hidden="true"></i> <b>${this.p.gilded}</b> gilded</span>` : ''}<span><i class="ic ic-residue" aria-hidden="true"></i> <b>${this.p.residue}</b> residue</span><span><i class="ic ic-coin" aria-hidden="true"></i> <b>${this.p.coins}</b></span><button class="linkbtn" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Shop</button></div>`;
+      if (this.p.jars === 0 && !this.p.gilded) html += `<p class="note warn" style="margin:6px 0">Out of Field Jars. <b>Disperse</b> Lingerlings for Residue and craft jars in Researcher (${JAR_COST} Residue each), buy them in the <button class="linkbtn" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Shop</button>, or wait for tomorrow's restock (+${DAILY_JARS}).</p>`;
       html += `<p class="fine">HP ${hp}/${maxHp(this.p)}${recovering ? ' · recovering' : ''} · Lv ${this.p.level}${this.p.skillPoints ? ` · <b>${this.p.skillPoints} skill point${this.p.skillPoints > 1 ? 's' : ''}</b> to spend in Researcher` : ''}</p>`;
     }
     el.innerHTML = html;
@@ -556,17 +570,74 @@ export class App {
     await this.persist();
     sfx.tap();
     this.setView('battle');
+    const tier = SPECIES_BY_ID[s.speciesId].tier;
+    if ((tier >= 3 && tier !== 4) || s.variant) this.rareSplash(s.speciesId, tier, s.variant, !!this.p.guide[s.speciesId] && this.p.guide[s.speciesId].seen > 1);
+  }
+
+  /** Full-screen "A RARE LINGERLING APPEARS!" moment. Tap to skip. */
+  rareSplash(id: string, tier: number, gleaming: boolean, known: boolean) {
+    const label = gleaming && tier < 3 ? 'A GLEAMING LINGERLING' : tier === 6 ? 'A LEGENDARY LINGERLING' : tier === 5 ? 'AN ULTRA RARE LINGERLING' : 'A RARE LINGERLING';
+    const el = document.createElement('div');
+    el.className = `splash t${gleaming && tier < 3 ? 'g' : tier}`;
+    el.setAttribute('role', 'alert');
+    el.innerHTML = `<div class="splash-rays"></div><div class="splash-art">${creatureSvg(id, { size: 180, silhouette: !known, variant: gleaming, aura: true })}</div><div class="splash-text"><small>${label}</small><b>APPEARS!</b></div><p class="splash-hint">Tap to begin</p>`;
+    const done = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
+    el.addEventListener('click', done);
+    this.root.appendChild(el);
+    tier >= 5 ? sfx.levelUp() : sfx.chimes();
+    setTimeout(done, this.reducedMotion ? 1200 : 2600);
+  }
+
+  levelBanner(): string {
+    const colors = ['#ff8a3d', '#ffd25a', '#5fd16a', '#33b6e0', '#b07cff', '#ff5a8a'];
+    return `<div class="levelup" role="status"><div class="confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="left:${(i * 41) % 100}%;background:${colors[i % 6]};animation-delay:${(i % 8) * 0.08}s;--r:${(i * 67) % 360}deg"></i>`).join('')}</div>
+      <div class="ribbon"><span>LEVEL ${this.p.level}!</span></div>
+      <p class="levelup-sub"><i class="ic ic-spark" aria-hidden="true"></i> +1 skill point · <i class="ic ic-ap" aria-hidden="true"></i> AP refilled · <i class="ic ic-jar" aria-hidden="true"></i> +1 jar · <i class="ic ic-coin" aria-hidden="true"></i> +25</p></div>`;
+  }
+
+  /** Chapter 1 ending scene. */
+  showEnding(b: BattleState, r: BattleResult) {
+    const p = this.p;
+    const cataloged = SPECIES.filter((s) => p.guide[s.id]?.state === 'cataloged').length;
+    const lines = [
+      'The last departure pulls away into the dark.',
+      'Its windows go out one by one — every night it carried, settling back into the city.',
+      'The signals you steadied are quieter now. Not gone. Never gone.',
+      'Somewhere, a porch light is still on for someone.',
+    ];
+    sfx.capture(); setTimeout(() => sfx.levelUp(), 900);
+    this.modal(`<div class="ending">
+      <div class="ending-stage">${backdropSvg('transit', 'night')}<div class="ending-train">${creatureSvg('midnight-terminus', { size: 200, aura: true })}</div>
+        <div class="confetti" aria-hidden="true">${Array.from({ length: 30 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ffd27a', '#fff6c2', '#ffb347'][i % 3]};animation-delay:${1 + (i % 10) * 0.12}s;--r:${(i * 53) % 360}deg"></i>`).join('')}</div></div>
+      ${lines.map((l, i) => `<p class="hand ending-line" style="animation-delay:${0.8 + i * 0.9}s">${esc(l)}</p>`).join('')}
+      <div class="ending-title" style="animation-delay:${0.8 + lines.length * 0.9}s"><small>Chapter 1</small><b>The Quiet Signal</b><span>Complete</span></div>
+      <div class="ending-stats" style="animation-delay:${1.2 + lines.length * 0.9}s">
+        <div><b>${cataloged}</b><small>cataloged</small></div><div><b>${p.totals.captures}</b><small>captures</small></div><div><b>${p.level}</b><small>level</small></div><div><b>${p.totals.evolutions ?? 0}</b><small>evolutions</small></div></div>
+      <div class="ending-rewards" style="animation-delay:${1.4 + lines.length * 0.9}s">${r.messages.map((m) => `<p><i class="ic ic-note" aria-hidden="true"></i> ${esc(m)}</p>`).join('')}</div>
+      <button class="btn primary wide" data-act="result-map" style="animation-delay:${1.6 + lines.length * 0.9}s">Keep exploring</button>
+      <p class="fine" style="text-align:center">Rare Lingerlings still leave clues in the Field Guide. Legendaries wait for the right night.</p></div>`);
+    void b;
   }
 
   async playerAct(id: AbilityId, turn: number) {
     const b = this.p.battle;
     if (!b || this.busy || b.turn !== turn || b.outcome) return; // double-tap / stale-tap guard
     this.busy = true;
+    const prevIntent = intentAt(b);
+    const isBind = id === 'bind' || id === 'bind-gilded';
+    const odds = Math.min(0.95, captureOdds(b).p + (id === 'bind-gilded' ? 0.15 : 0));
     const res = act(b, id);
     if (res.state === b) { this.busy = false; this.toast(res.events[0]?.text ?? ''); return; }
     this.p.battle = res.state;
-    await this.persist();
-    this.playEvents(res.events, id);
+    await this.persist(); // saved before any animation, so a reload can never lose or repeat the turn
+    const o = res.state.outcome;
+    const enemy = o === 'captured' || o === 'dispersed' ? null
+      : b.lull ? 'lull' : b.spent ? null
+      : b.interrupt && (prevIntent.kind === 'charge' || prevIntent.kind === 'release') ? 'interrupted'
+      : prevIntent.kind;
+    if (isBind && !this.reducedMotion) await this.playJar(o === 'captured', odds, id === 'bind-gilded');
+    else this.playEvents(res.events, id);
+    this.fx = { action: id, enemy };
     this.renderBattle(res.events);
     if (res.state.outcome) await this.finishBattle();
     setTimeout(() => { this.busy = false; }, this.reducedMotion ? 50 : 300);
@@ -580,7 +651,43 @@ export class App {
     this.p.battle = res.state;
     await this.persist();
     sfx.attune();
+    this.fx = { companion: cid };
     this.renderBattle(res.events);
+  }
+
+  /** Capture-jar sequence on the current stage: throw, swirl in, wobble, then seal or pop. */
+  async playJar(success: boolean, odds: number, gilded: boolean) {
+    const stage = this.root.querySelector<HTMLElement>('#arena .stage');
+    const art = stage?.querySelector<HTMLElement>('.art');
+    if (!stage || !art) return;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const wobbles = success ? 3 : odds >= 0.6 ? 2 : odds >= 0.3 ? 1 : 0;
+    const jar = document.createElement('div');
+    jar.className = 'jarfx' + (gilded ? ' gilded' : '');
+    jar.innerHTML = `<div class="jar-body">${jarSvg(gilded)}</div><div class="jar-swirl"></div>`;
+    stage.appendChild(jar);
+    sfx.tap();
+    await wait(480);
+    art.classList.add('sucked');
+    jar.classList.add('catch');
+    sfx.attune();
+    await wait(520);
+    for (let i = 0; i < wobbles; i++) {
+      jar.classList.remove('wobble'); void jar.offsetWidth; jar.classList.add('wobble');
+      sfx.tap();
+      await wait(620);
+    }
+    if (success) {
+      jar.classList.add('sealed');
+      sfx.capture();
+      await wait(800);
+    } else {
+      jar.classList.add('pop');
+      art.classList.remove('sucked');
+      art.classList.add('popout');
+      sfx.fail();
+      await wait(560);
+    }
   }
 
   playEvents(ev: BattleEvent[], id: AbilityId) {
@@ -614,7 +721,8 @@ export class App {
     this.refreshSignals();
     this.renderTop();
     if (quiet) { this.setView('explore'); if (r.messages.length) this.toast(r.messages.join(' ')); return; }
-    setTimeout(() => this.showResult(b, r), this.reducedMotion ? 50 : 900);
+    const ending = r.messages.some((m) => m.startsWith('Chapter complete'));
+    setTimeout(() => (ending ? this.showEnding(b, r) : this.showResult(b, r)), this.reducedMotion ? 50 : 900);
   }
 
   showResult(b: BattleState, r: BattleResult) {
@@ -622,12 +730,12 @@ export class App {
     const g = this.p.guide[sp.id];
     if (b.outcome === 'captured') {
       const canEquip = !this.p.companions.includes(sp.id) && this.p.companions.length < 2;
-      this.modal(`<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120 })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
-        <p><b>+${r.xp} XP</b>${r.coins ? ` · <b>+${r.coins} 🪙</b>` : ''}${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
+      this.modal(`${r.levels ? this.levelBanner() : ''}<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120 })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
+        <p><b>+${r.xp} XP</b>${r.coins ? ` · <b>+${r.coins} <i class="ic ic-coin" aria-hidden="true"></i></b>` : ''}${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
         <div class="bar xp" aria-label="XP"><i style="width:${(100 * this.p.xp) / xpToNext(this.p.level)}%"></i></div>
         <p class="muted">Companion ability — <b>${esc(sp.companion.name)}</b>: ${esc(sp.companion.text)}</p>
         ${r.alreadyClaimed ? '<p class="muted">This signal was already recorded — no duplicate reward.</p>' : ''}
-        ${r.messages.map((m) => `<p>📓 ${esc(m)}</p>`).join('')}
+        ${r.messages.map((m) => `<p><i class="ic ic-note" aria-hidden="true"></i> ${esc(m)}</p>`).join('')}
         <div style="display:grid;gap:8px">
           ${canEquip ? `<button class="btn primary wide" data-act="result-equip" data-id="${sp.id}">Equip ${esc(sp.name)} as companion</button>` : ''}
           <button class="btn wide" data-act="result-guide" data-id="${sp.id}">View Field Guide entry</button>
@@ -638,9 +746,9 @@ export class App {
         : b.outcome === 'dispersed' ? `You let the ${esc(sp.name)} go. It left Residue behind${r.xp ? ` (+${r.xp} XP, +${r.coins} coins)` : ''}.`
         : b.outcome === 'escaped' ? `The ${esc(sp.name)} faded before you could bind it. That signal is gone.`
         : 'The signal lingers. You can return any time (the AP you spent is used).';
-      this.modal(`<div class="result-hero h-bg-${sp.habitat}" style="height:110px">${creatureSvg(sp.id, { variant: !!b.variant, size: 90, silhouette: b.outcome === 'escaped' && !this.p.guide[sp.id] })}</div><h2>${title}</h2>
+      this.modal(`${r.levels ? this.levelBanner() : ''}<div class="result-hero h-bg-${sp.habitat}" style="height:110px">${creatureSvg(sp.id, { variant: !!b.variant, size: 90, silhouette: b.outcome === 'escaped' && !this.p.guide[sp.id] })}</div><h2>${title}</h2>
         <p>${body}</p>
-        ${r.messages.map((m) => `<p>📓 ${esc(m)}</p>`).join('')}
+        ${r.messages.map((m) => `<p><i class="ic ic-note" aria-hidden="true"></i> ${esc(m)}</p>`).join('')}
         <p class="muted">Tip: ${esc(sp.behavior)}</p>
         <button class="btn blue wide" data-act="result-map">Back to the map</button>`);
     }
@@ -660,6 +768,27 @@ export class App {
     const fluxPct = (100 * b.flux) / b.maxFlux;
     const anim = b.outcome === 'captured' ? 'anim-capture' : events.some((e) => e.type === 'hit') ? 'anim-hit' : (it.kind === 'charge' || it.kind === 'release') ? 'anim-charge' : 'anim-idle';
     const hitAmt = events.find((e) => e.type === 'hit')?.amount;
+    const fx = this.reducedMotion ? null : this.fx;
+    this.fx = null;
+    const blocked = events.some((e) => e.type === 'block' || e.type === 'shield');
+    const playerFx = !fx?.action ? '' : ({
+      probe: '<div class="fx fx-beam"></div>', 'focused-strike': '<div class="fx fx-beam big"></div>',
+      brace: `<div class="fx fx-shield ${blocked ? 'held' : 'hit'}"></div>`, 'hold-fast': '<div class="fx fx-shield held big"></div>',
+      attune: '<div class="fx fx-rings"><i></i><i></i><i></i></div>', 'read-timing': '<div class="fx fx-rings blue"><i></i><i></i><i></i></div>',
+      disperse: `<div class="fx fx-disperse">${'<i></i>'.repeat(12)}</div>`,
+    } as Record<string, string>)[fx.action] ?? '';
+    const enemyFx = !fx?.enemy ? '' : ({
+      strike: '<div class="fx fx-slash e"><i></i><i></i><i></i></div>',
+      release: '<div class="fx fx-shock e"><i></i><i></i></div>',
+      drain: `<div class="fx fx-drain e">${'<i></i>'.repeat(8)}</div>`,
+      surge: `<div class="fx fx-motes e">${'<i></i>'.repeat(10)}</div>`, gather: `<div class="fx fx-motes gold e">${'<i></i>'.repeat(10)}</div>`,
+      charge: `<div class="fx fx-charge e">${'<i></i>'.repeat(8)}</div>`, flicker: '<div class="fx fx-ghost e"></div>',
+      interrupted: '<div class="fx fx-interrupt e">✕</div>', lull: '<div class="fx fx-zzz e">z z z</div>',
+    } as Record<string, string>)[fx.enemy] ?? '';
+    const compFx = fx?.companion ? `<div class="fx fx-companion">${creatureSvg(fx.companion, { size: 64, flat: true })}<b>${esc(SPECIES_BY_ID[fx.companion].companion.name)}</b></div>` : '';
+    const charging = !b.outcome && intentAt(b).kind === 'release' ? `<div class="fx fx-charging">${'<i></i>'.repeat(6)}</div>` : '';
+    const fxHtml = playerFx + enemyFx + compFx + (this.reducedMotion ? '' : charging);
+    const shake = fx?.enemy === 'release' ? 'shake-big' : fx?.enemy === 'strike' ? 'shake' : '';
     const ph = events.find((e) => e.type === 'player-hit');
     const statuses = [
       b.exposed && '<span class="chip" style="color:var(--good)">Exposed +15%</span>',
@@ -688,9 +817,10 @@ export class App {
     const order: AbilityId[] = ['probe', 'brace', 'attune', 'bind', 'bind-gilded', 'disperse', 'focused-strike', 'read-timing', 'hold-fast'];
     el.innerHTML = `
       <div class="battle-grid"><div class="bcol">
-      <div class="arena ${anim}" id="arena">
-        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${creatureSvg(sp.id, { variant: !!b.variant, size: 132, aura: true })}</div>
+      <div class="arena ${anim} ${shake}" id="arena">
+        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${b.outcome === 'captured' && !this.reducedMotion ? `<div class="sealed-jar">${jarSvg(fx?.action === 'bind-gilded')}</div>` : creatureSvg(sp.id, { variant: !!b.variant, size: 132, aura: true })}</div>
           ${hitAmt ? `<div class="float">−${hitAmt}</div><div class="spark" aria-hidden="true">${'<i></i>'.repeat(6)}</div>` : ''}
+          ${fxHtml}
           ${b.outcome === 'captured' ? `<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>` : ''}
           ${b.variant ? '<span class="gleam-tag">✦ Gleaming</span>' : ''}</div>
         <div class="foe">
@@ -708,7 +838,7 @@ export class App {
         const a = ABILITIES[id]; const c = canUse(b, id);
         return `<button class="btn ${id === 'bind' ? 'primary' : id === 'bind-gilded' ? 'gold' : id === 'disperse' ? 'ghosted' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
       }).join('')}</div>
-      ${(b.jars ?? 0) < 1 && (b.gilded ?? 0) < 1 ? `<p class="note warn" style="margin:0 0 8px">Out of jars. <button class="linkbtn" data-act="shop">🛒 Buy jars with coins</button> or Disperse it for Residue.</p>` : ''}
+      ${(b.jars ?? 0) < 1 && (b.gilded ?? 0) < 1 ? `<p class="note warn" style="margin:0 0 8px">Out of jars. <button class="linkbtn" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Buy jars with coins</button> or Disperse it for Residue.</p>` : ''}
       ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
         const c = SPECIES_BY_ID[cid]; const r = companionReady(b, cid);
         return `<button class="btn" data-act="comp" data-id="${cid}" data-turn="${b.turn}" ${r.ok ? '' : `aria-disabled="true" data-why="${esc(r.why!)}"`}>${creatureSvg(cid, { size: 36 })}<span><b>${esc(c.companion.name)}</b><small>${r.ok ? esc(c.companion.text) : esc(r.why!)}</small></span></button>`;
@@ -738,13 +868,16 @@ export class App {
       const st = this.p.guide[s.id]?.state ?? 'unknown';
       return (this.guideFilter.hab === 'all' || s.habitat === this.guideFilter.hab) && (this.guideFilter.state === 'all' || st === this.guideFilter.state);
     });
-    el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row" style="gap:16px"><span><b>${obs}</b>/${SPECIES.length} observed</span><span><b>${cat}</b>/${SPECIES.length} cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
+    el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row guide-stats" style="gap:16px"><span><b>${obs}</b>/${SPECIES.length} observed</span><span><b>${cat}</b>/${SPECIES.length} cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
       <div class="filters" role="group" aria-label="Filter by habitat">${habs.map((h) => `<button data-act="gfilter-h" data-v="${h}" aria-pressed="${this.guideFilter.hab === h}">${h === 'all' ? 'All habitats' : HABITAT_LABEL[h]}</button>`).join('')}</div>
       <div class="filters" role="group" aria-label="Filter by discovery">${sts.map((s) => `<button data-act="gfilter-s" data-v="${s}" aria-pressed="${this.guideFilter.state === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
       <div class="grid">${list.map((s) => {
         const g = this.p.guide[s.id];
         const no = String(SPECIES.indexOf(s) + 1).padStart(2, '0');
-        return `<button class="entry hab-${s.habitat} ${g ? '' : 'unknown'}" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${creatureSvg(s.id, { silhouette: !g })}<b>${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `×${copiesOf(this.p, s.id)} copies` : 'Observed') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small>${s.tier >= 3 && s.tier !== 4 || s.evolvedFrom ? rarityChip(s.tier, s.id) : ''}${s.evolution && evolutionChecks(this.p, s.id, this.now(), this.tz).ok ? '<span class="evo-ready">✨ Ready to evolve</span>' : ''}</button>`;
+        const state = g ? g.state : 'unknown';
+        const rl = researchLevel(g?.captures ?? 0);
+        const tilt = ((SPECIES.indexOf(s) * 37) % 7 - 3) * 0.6;
+        return `<button class="entry hab-${s.habitat} st-${state} ${g ? '' : 'unknown'}" style="--tilt:${tilt}deg" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}<span class="photo">${creatureSvg(s.id, { silhouette: !g, sketch: state === 'observed' })}</span><b class="${g ? 'hand' : ''}">${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `×${copiesOf(this.p, s.id)} copies` : 'Sketched') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small>${s.tier >= 3 && s.tier !== 4 || s.evolvedFrom ? rarityChip(s.tier, s.id) : ''}${s.evolution && evolutionChecks(this.p, s.id, this.now(), this.tz).ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready to evolve</span>' : ''}</button>`;
       }).join('') || '<p class="muted">Nothing matches these filters yet.</p>'}</div>`;
   }
 
@@ -754,12 +887,13 @@ export class App {
     const st = g?.state ?? 'unknown';
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
-    this.modal(`<div class="detail"><div class="portrait">${creatureSvg(id, { silhouette: !g })}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
+    this.modal(`<div class="journal"><div class="detail"><div class="portrait photo st-${st}">${creatureSvg(id, { silhouette: !g, sketch: st === 'observed', size: 96 })}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
       <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
-      ${g ? `<p>${esc(s.blurb)}</p>` : `<p class="muted">Not yet observed.</p>`}
-      <h3>Time & place</h3><p>${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
-      ${s.rareClue && g ? `<p class="muted"><i>Field rumor: ${esc(s.rareClue)}</i></p>` : ''}
-      <h3>Encounter behavior</h3><p>${g ? esc(s.behavior) : '—'}</p>
+      ${g ? `<p class="hand">${esc(s.blurb)}</p>` : `<p class="muted hand">Not yet observed. Keep your eyes open…</p>`}
+      ${st === 'observed' ? '<p class="fine">Only a sketch so far — capture one to fill in the colors.</p>' : ''}
+      <h3>Time & place</h3><p class="hand">${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
+      ${s.rareClue && g ? `<p class="hand rumor">Field rumor: ${esc(s.rareClue)}</p>` : ''}
+      <h3>Encounter behavior</h3><p class="hand">${g ? esc(s.behavior) : '—'}</p>
       <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Copies: <b>${copiesOf(this.p, id)}</b> · Sightings: ${g?.seen ?? 0}${g?.variants ? ` · Gleaming ×${g.variants}` : ''}</p>
       ${g?.variants ? `<div class="row" style="gap:8px">${creatureSvg(id, { size: 64 })}${creatureSvg(id, { size: 64, variant: true })}<span class="muted" style="font-size:13px">Normal and Gleaming</span></div>` : ''}
       <div class="bar xp" aria-label="Research progress"><i style="width:${(rl / 3) * 100}%"></i></div>
@@ -767,7 +901,7 @@ export class App {
       <h3>Companion ability</h3><p>${st === 'cataloged' ? `<b>${esc(s.companion.name)}</b> — ${esc(s.companion.text)} <span class="muted">(cooldown ${s.companion.cooldown})</span>` : 'Capture it to learn.'}</p>
       ${this.evolutionHtml(id)}
       ${companion ? `<button class="btn ${this.p.companions.includes(id) ? '' : 'primary'} wide" style="margin-top:8px" data-act="equip" data-id="${id}">${this.p.companions.includes(id) ? 'Unequip companion' : 'Equip as companion'}</button>` : ''}
-      <button class="btn wide" style="margin-top:8px" data-act="close">Close</button>`);
+      <button class="btn wide" style="margin-top:8px" data-act="close">Close</button></div>`);
   }
 
   doEquip(id: string) {
@@ -801,19 +935,19 @@ export class App {
       <div class="card">${this.requestsHtml()}</div>
       <div class="card"><div class="req-head"><h2>Evolution Lab</h2><button class="info" data-act="evo-info" aria-label="How evolution works">ⓘ</button></div>
         <p class="fine">Collect copies (duplicate captures) to evolve. Evolving uses all but one copy, plus Residue and coins, and needs a minimum level — some lines only evolve at certain times of day.</p>
-        ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready">✨ Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>
+        ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>
       <div class="card"><h2>Field Kit</h2>
-        <div class="row between" style="margin:6px 0"><span>⚡ Action Points</span><b>${currentAp(p, this.now())}/${apMax(p)}</b></div>
+        <div class="row between" style="margin:6px 0"><span><i class="ic ic-ap" aria-hidden="true"></i> Action Points</span><b>${currentAp(p, this.now())}/${apMax(p)}</b></div>
         <div class="bar xp" aria-label="Action Points"><i style="width:${(100 * currentAp(p, this.now())) / apMax(p)}%"></i></div>
         <p class="fine">Starting an encounter costs AP (Common 1 · Uncommon 2 · Rare 3 · Ultra Rare 4 · Legendary 5). +1 AP every 6 minutes${currentAp(p, this.now()) < apMax(p) ? ` (next in ${fmtClock(msToNextAp(p, this.now()))})` : ''}; full refill on level-up.</p>
-        <div class="row between" style="margin:6px 0"><span>🫙 Field Jars</span><b>${p.jars}</b></div>
-        <div class="row between" style="margin:6px 0"><span>✨ Gilded Jars <small class="muted">(+15% Bind)</small></span><b>${p.gilded}</b></div>
-        <div class="row between" style="margin:6px 0"><span>◌ Residue</span><b>${p.residue}</b></div>
-        <div class="row between" style="margin:6px 0"><span>🪙 Coins</span><b>${p.coins}</b></div>
+        <div class="row between" style="margin:6px 0"><span><i class="ic ic-jar" aria-hidden="true"></i> Field Jars</span><b>${p.jars}</b></div>
+        <div class="row between" style="margin:6px 0"><span><i class="ic ic-gilded" aria-hidden="true"></i> Gilded Jars <small class="muted">(+15% Bind)</small></span><b>${p.gilded}</b></div>
+        <div class="row between" style="margin:6px 0"><span><i class="ic ic-residue" aria-hidden="true"></i> Residue</span><b>${p.residue}</b></div>
+        <div class="row between" style="margin:6px 0"><span><i class="ic ic-coin" aria-hidden="true"></i> Coins</span><b>${p.coins}</b></div>
         <p class="fine">Every Bind uses a jar, hit or miss. Disperse Lingerlings for Residue, then craft. +${DAILY_JARS} jars restock each day; +1 per level-up; assignments give more.</p>
         <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="craft" data-id="jar" ${p.residue >= JAR_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${JAR_COST} Residue`}"`}>Craft Field Jar<small>${JAR_COST} Residue</small></button>
           <button class="btn gold" data-act="craft" data-id="gilded" ${p.residue >= GILDED_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${GILDED_COST} Residue`}"`}>Craft Gilded Jar<small>${GILDED_COST} Residue</small></button>
-          <button class="btn primary" data-act="shop">🛒 Shop<small>Spend coins</small></button></div></div>
+          <button class="btn primary" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Shop<small>Spend coins</small></button></div></div>
       <div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
         <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>
       <div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
@@ -874,11 +1008,11 @@ export class App {
     if (!st) return '';
     const all = st.done.every(Boolean);
     return `<div class="requests ${compact ? 'compact' : ''}" aria-label="Daily Requests">
-      <div class="req-head"><b>📋 Daily Requests</b><button class="info" data-act="req-info" aria-label="What are Daily Requests?">ⓘ</button></div>
+      <div class="req-head"><b><i class="ic ic-requests" aria-hidden="true"></i> Daily Requests</b><button class="info" data-act="req-info" aria-label="What are Daily Requests?">ⓘ</button></div>
       <small class="muted">${all ? 'All done — bonus earned!' : `Finish all 3 for +${BONUS.coins} coins and +${BONUS.jars} jars · tap one for help`}</small>
       ${st.list.map((r, i) => `<button class="req ${st.done[i] ? 'done' : ''}" data-act="req" data-i="${i}" aria-label="${esc(r.text)}: ${st.progress[i]} of ${r.target}. Tap for details.">
         <span class="req-t">${st.done[i] ? '✅' : '⬜️'} ${esc(r.text)}<span class="chev" aria-hidden="true">›</span></span>
-        <span class="req-m">${st.progress[i]}/${r.target} · 🪙 ${r.coins}${r.jars ? ` · 🫙 ${r.jars}` : ''}</span>
+        <span class="req-m">${st.progress[i]}/${r.target} · <i class="ic ic-coin" aria-hidden="true"></i> ${r.coins}${r.jars ? ` · <i class="ic ic-jar" aria-hidden="true"></i> ${r.jars}` : ''}</span>
         <i style="width:${(100 * st.progress[i]) / r.target}%"></i></button>`).join('')}</div>`;
   }
 
@@ -899,7 +1033,7 @@ export class App {
     this.modal(`<div class="req-modal">
       <div class="row between"><h2>${done ? '✅ ' : ''}${esc(h.title)}</h2></div>
       <div class="bar xp" aria-label="Progress ${st.progress[i]} of ${r.target}"><i style="width:${pct}%"></i></div>
-      <p class="row between" style="margin:4px 0 10px"><b>${st.progress[i]} / ${r.target} done</b><span>Reward: 🪙 ${r.coins}${r.jars ? ` + 🫙 ${r.jars} Field Jar` : ''}</span></p>
+      <p class="row between" style="margin:4px 0 10px"><b>${st.progress[i]} / ${r.target} done</b><span>Reward: <i class="ic ic-coin" aria-hidden="true"></i> ${r.coins}${r.jars ? ` + <i class="ic ic-jar" aria-hidden="true"></i> ${r.jars} Field Jar` : ''}</span></p>
       <h3>What it means</h3><p>${esc(h.what)}</p>
       <h3>How to do it</h3><ol class="how">${h.how.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       <p class="tipbox">💡 ${esc(h.tip)}</p>
@@ -909,7 +1043,7 @@ export class App {
   }
 
   openRequestsInfo() {
-    this.modal(`<h2>📋 ${REQUESTS_INFO.title}</h2>
+    this.modal(`<h2><i class="ic ic-requests" aria-hidden="true"></i> ${REQUESTS_INFO.title}</h2>
       <ul class="how">${REQUESTS_INFO.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       ${this.requestsHtml()}
       <p class="fine">New requests in ${this.requestsResetIn()}.</p>
@@ -960,7 +1094,7 @@ export class App {
   }
 
   openEvoInfo(id?: string) {
-    this.modal(`<h2>✨ How evolution works</h2><ul class="how">${EVOLUTION_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    this.modal(`<h2><i class="ic ic-spark" aria-hidden="true"></i> How evolution works</h2><ul class="how">${EVOLUTION_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       <div style="display:grid;gap:8px">${id ? `<button class="btn wide" data-act="entry" data-id="${id}" data-scroll="evo">← Back</button>` : '<button class="btn wide" data-act="close">Close</button>'}</div>`);
   }
 
@@ -994,7 +1128,7 @@ export class App {
       <h2>${esc(before.name)} evolved into ${esc(to.name)}!</h2>
       <p>${esc(to.blurb)}</p>
       <p class="muted">Companion ability — <b>${esc(to.companion.name)}</b>: ${esc(to.companion.text)}</p>
-      ${this.p.companions.includes(to.id) ? '<p>📓 Your equipped companion evolved in place.</p>' : ''}
+      ${this.p.companions.includes(to.id) ? '<p><i class="ic ic-note" aria-hidden="true"></i> Your equipped companion evolved in place.</p>' : ''}
       <div style="display:grid;gap:8px">${!this.p.companions.includes(to.id) && this.p.companions.length < 2 ? `<button class="btn primary wide" data-act="result-equip" data-id="${to.id}">Equip ${esc(to.name)}</button>` : ''}
       <button class="btn blue wide" data-act="close">Wonderful</button></div>`);
     this.renderTop();
@@ -1012,7 +1146,7 @@ export class App {
     return `<div class="req-head"><h3>Evolution</h3><button class="info" data-act="evo-info" data-id="${id}" aria-label="How evolution works">ⓘ</button></div>
       <div class="evo-row"><div class="portrait">${creatureSvg(id, { size: 64, flat: true })}</div><span class="arrow">➜</span><div class="portrait">${creatureSvg(to.id, { size: 64, silhouette: !known })}</div><div><b>${known ? esc(to.name) : '???'}</b><div class="muted" style="font-size:12px">${known ? esc(to.companion.name) + ': ' + esc(to.companion.text) : 'Evolve to discover it.'}</div></div></div>
       <div class="checks">${checks.map((c) => `<button class="check ${c.met ? 'met' : ''}" data-act="evo-req" data-id="${id}" data-k="${c.key}" aria-label="${esc(c.label)}${c.met ? ' (met)' : ''}. Tap for details."><span>${c.met ? '✅' : '⬜️'} ${esc(c.label)}</span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</div>
-      <button class="btn ${ok ? 'primary' : ''} wide" data-act="evolve" data-id="${id}" ${ok ? '' : `aria-disabled="true" data-why="${esc(checks.find((c) => !c.met)?.label ?? '')}"`}>✨ Evolve</button>`;
+      <button class="btn ${ok ? 'primary' : ''} wide" data-act="evolve" data-id="${id}" ${ok ? '' : `aria-disabled="true" data-why="${esc(checks.find((c) => !c.met)?.label ?? '')}"`}><i class="ic ic-spark" aria-hidden="true"></i> Evolve</button>`;
   }
 
   // ------------------------------------------------------------------ shop
@@ -1028,10 +1162,10 @@ export class App {
     const afford = item ? p.coins >= item.price : p.residue > 0;
     const thermosBlocked = id === 'thermos' && (p.lastThermosDay === localDay(now, this.tz) || currentAp(p, now) >= apMax(p));
     const buyBtn = item
-      ? `<button class="btn ${afford && !thermosBlocked ? 'primary' : ''} wide" data-act="buy" data-id="${item.id}" ${afford && !thermosBlocked ? '' : `aria-disabled="true" data-why="${!afford ? `Needs ${item.price} coins` : p.lastThermosDay === localDay(now, this.tz) ? 'One Thermos per day' : 'AP is already full'}"`}>Buy for 🪙 ${item.price}</button>`
+      ? `<button class="btn ${afford && !thermosBlocked ? 'primary' : ''} wide" data-act="buy" data-id="${item.id}" ${afford && !thermosBlocked ? '' : `aria-disabled="true" data-why="${!afford ? `Needs ${item.price} coins` : p.lastThermosDay === localDay(now, this.tz) ? 'One Thermos per day' : 'AP is already full'}"`}>Buy for <i class="ic ic-coin" aria-hidden="true"></i> ${item.price}</button>`
       : `<div class="row"><button class="btn" data-act="sell" data-id="one" ${afford ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${afford ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div>`;
     this.modal(`<div class="req-modal">
-      <div class="row" style="gap:10px"><span class="shop-hero" aria-hidden="true">${h.icon}</span><div><h2>${esc(h.title)}</h2><div class="muted">${item ? `🪙 ${item.price} coins` : `🪙 ${RESIDUE_SELL} coins each`} · you have 🪙 ${p.coins}</div></div></div>
+      <div class="row" style="gap:10px"><span class="shop-hero" aria-hidden="true"><i class="ic ic-${h.icon}" style="width:48px;height:48px"></i></span><div><h2>${esc(h.title)}</h2><div class="muted">${item ? `<i class="ic ic-coin" aria-hidden="true"></i> ${item.price} coins` : `<i class="ic ic-coin" aria-hidden="true"></i> ${RESIDUE_SELL} coins each`} · you have <i class="ic ic-coin" aria-hidden="true"></i> ${p.coins}</div></div></div>
       <p class="statusline">${esc(owned)}</p>
       <h3>What it is</h3><p>${esc(h.what)}</p>
       <h3>How it works</h3><ol class="how">${h.use.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
@@ -1042,8 +1176,8 @@ export class App {
   }
 
   openCoinsInfo() {
-    this.modal(`<h2>🪙 How coins work</h2><ul class="how">${COINS_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-      <p class="statusline">You have 🪙 ${this.p.coins}.</p>
+    this.modal(`<h2><i class="ic ic-coin" aria-hidden="true"></i> How coins work</h2><ul class="how">${COINS_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p class="statusline">You have <i class="ic ic-coin" aria-hidden="true"></i> ${this.p.coins}.</p>
       <button class="btn wide" data-act="shop">← Back to shop</button>`);
   }
 
@@ -1056,15 +1190,15 @@ export class App {
     const gilded = inBattle ? (p.battle!.gilded ?? 0) : p.gilded;
     const thermosUsed = p.lastThermosDay === localDay(now, this.tz);
     const owned: Record<string, string> = { jar: `You have ${jars}`, jar5: `You have ${jars}`, gilded: `You have ${gilded}`, thermos: thermosUsed ? 'Used today' : `AP ${currentAp(p, now)}/${apMax(p)}` };
-    this.modal(`<div class="shop-head"><div><h2>Field Supply Shop</h2><p class="muted" style="margin:2px 0 0">Coins are earned by playing — no real money.</p></div><div class="row" style="gap:6px"><button class="info" data-act="coins-info" aria-label="How coins work">ⓘ</button><div class="purse" aria-label="${p.coins} coins">🪙 <b>${p.coins}</b></div></div></div>
+    this.modal(`<div class="shop-head"><div><h2>Field Supply Shop</h2><p class="muted" style="margin:2px 0 0">Coins are earned by playing — no real money.</p></div><div class="row" style="gap:6px"><button class="info" data-act="coins-info" aria-label="How coins work">ⓘ</button><div class="purse" aria-label="${p.coins} coins"><i class="ic ic-coin" aria-hidden="true"></i> <b>${p.coins}</b></div></div></div>
       <p class="fine" style="margin:6px 0 0">Tap an item to see what it does.</p>
       ${inBattle ? '<p class="note" style="margin:8px 0">Jars you buy now go straight into your current encounter.</p>' : ''}
       <ul class="shop">${SHOP.map((it) => {
         const afford = p.coins >= it.price;
         const blocked = it.id === 'thermos' && (thermosUsed || currentAp(p, now) >= apMax(p));
         const why = !afford ? `Needs ${it.price} coins` : thermosUsed ? 'One Thermos per day' : 'AP is already full';
-        return `<li><button class="shop-info" data-act="shop-item" data-id="${it.id}" aria-label="${it.name}: what it does"><span class="ico" aria-hidden="true">${it.icon}</span><span class="t"><b>${it.name} <span class="chev" aria-hidden="true">ⓘ</span></b><small>${it.text}</small><small class="muted">${owned[it.id]}</small></span></button>
-          <button class="btn ${afford && !blocked ? 'primary' : ''}" data-act="buy" data-id="${it.id}" ${afford && !blocked ? '' : `aria-disabled="true" data-why="${why}"`}>🪙 ${it.price}</button></li>`;
+        return `<li><button class="shop-info" data-act="shop-item" data-id="${it.id}" aria-label="${it.name}: what it does"><span class="ico" aria-hidden="true"><i class="ic ic-${it.icon} xl"></i></span><span class="t"><b>${it.name} <span class="chev" aria-hidden="true">ⓘ</span></b><small>${it.text}</small><small class="muted">${owned[it.id]}</small></span></button>
+          <button class="btn ${afford && !blocked ? 'primary' : ''}" data-act="buy" data-id="${it.id}" ${afford && !blocked ? '' : `aria-disabled="true" data-why="${why}"`}><i class="ic ic-coin" aria-hidden="true"></i> ${it.price}</button></li>`;
       }).join('')}</ul>
       <div class="card" style="margin-top:10px"><div class="row between"><div><button class="linkbtn" style="padding:0;color:var(--ink);text-decoration:none" data-act="shop-item" data-id="sell" aria-label="Sell Residue: what it means"><b>Sell Residue ⓘ</b></button><div class="muted" style="font-size:13px">${RESIDUE_SELL} coins each · you have ${p.residue} (crafting is better value: ${JAR_COST} Residue = 1 jar)</div></div></div>
         <div class="row" style="margin-top:6px"><button class="btn" data-act="sell" data-id="one" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div></div>
@@ -1096,11 +1230,11 @@ function shortText(id: AbilityId, b: BattleState): string {
     case 'probe': return `−${12 + 4 * p.power + p.level - 1} Flux, +1 Focus`;
     case 'brace': return `Block ${Math.round(Math.min(0.9, 0.5 + 0.08 * p.resolve) * 100)}%, +2 Focus`;
     case 'attune': return '+1 Steady (+10%)';
-    case 'bind': return `${Math.round(captureOdds(b).p * 100)}% · 🫙 ${b.jars ?? 0} left`;
+    case 'bind': return `${Math.round(captureOdds(b).p * 100)}% · <i class="ic ic-jar" aria-hidden="true"></i> ${b.jars ?? 0} left`;
     case 'focused-strike': return `−${20 + 6 * p.power + p.level - 1} Flux`;
     case 'read-timing': return 'See ahead, +15% next Bind';
     case 'hold-fast': return 'Block 100%, +1 Focus';
-    case 'bind-gilded': return `${Math.round(Math.min(0.95, captureOdds(b).p + 0.15) * 100)}% · ✨ ${b.gilded ?? 0} left`;
+    case 'bind-gilded': return `${Math.round(Math.min(0.95, captureOdds(b).p + 0.15) * 100)}% · <i class="ic ic-gilded" aria-hidden="true"></i> ${b.gilded ?? 0} left`;
     case 'disperse': return 'Release for Residue';
   }
 }
@@ -1121,6 +1255,11 @@ function heroLineup(): string[] {
   const pool = SPECIES.filter((s) => s.tier < 4).map((s) => s.id);
   const d = Math.floor(Date.now() / 86_400_000);
   return [pool[d % pool.length], pool[(d * 7 + 3) % pool.length], pool[(d * 13 + 5) % pool.length]].filter((v, i, a) => a.indexOf(v) === i);
+}
+
+function jarSvg(gilded: boolean): string {
+  const glass = gilded ? '#ffe58a' : '#cfeef5', lid = gilded ? '#c8860a' : '#b98a55', liquid = gilded ? '#f2b93a' : '#7cc6ec';
+  return `<svg viewBox="0 0 48 56" width="56" height="64" aria-hidden="true"><rect x="13" y="3" width="22" height="8" rx="2.5" fill="${lid}" stroke="#2b2419" stroke-width="2.4" class="lid"/><path d="M11 14 Q10 11 14 11 H34 Q38 11 37 14 L38 46 Q38 52 32 52 H16 Q10 52 10 46 Z" fill="${glass}" stroke="#2b2419" stroke-width="2.4"/><path d="M11 32 Q24 28 37 32 L37.6 46 Q37.6 50.5 32 50.5 H16 Q10.4 50.5 10.4 46 Z" fill="${liquid}" opacity=".55" class="liquid"/><path d="M16 17 Q15 30 16.4 44" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".9"/><circle cx="29" cy="38" r="3" fill="#fff6c2" class="glint"/></svg>`;
 }
 
 function fmtClock(ms: number): string {

@@ -91,6 +91,8 @@ try {
     await page.waitForTimeout(500);
     check('double-tapping an action resolves only one turn', (await battleState(page)).turn === tBefore + 1);
 
+    const fxSeen = await page.evaluate(() => !!document.querySelector('#arena .fx'));
+    check('battle actions play visual effects', fxSeen);
     // mid-battle reload
     const mid = await battleState(page);
     await page.reload();
@@ -98,7 +100,10 @@ try {
     const after = await battleState(page);
     check('mid-battle reload resumes the exact encounter', after && after.turn === mid.turn && after.flux === mid.flux && after.key === mid.key);
 
+    await page.evaluate(() => { window.__jarSeen = false; new MutationObserver(() => { if (document.querySelector('.jarfx')) window.__jarSeen = true; }).observe(document.body, { childList: true, subtree: true }); });
     const fin = await playUI(page);
+    await page.waitForTimeout(400);
+    check('Bind plays the capture-jar animation', await page.evaluate(() => window.__jarSeen));
     check('a Bind used a Field Jar', fin.jars < 5, `jars left ${fin.jars}`);
     check('first capture achieved', fin.outcome === 'captured', `${fin.turn} turns, ${Math.round((Date.now() - battleStart) / 1000)} s automated`);
     await page.waitForSelector('#modal .panel');
@@ -119,6 +124,9 @@ try {
     check('Field Guide shows totals and the new entry', /1<\/b>\/53/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
     await page.screenshot({ path: OUT + '06-field-guide.png' });
     await page.click('[data-act="gfilter-s"][data-v="unknown"]');
+    const sketch = await page.evaluate(() => { const a = window.__fm; const prevF = { ...a.guideFilter }; const had = a.p.guide['crosswalk-choir']; if (!had) a.p.guide['crosswalk-choir'] = { state: 'observed', seen: 1, captures: 0, firstSeen: 1 }; a.guideFilter = { hab: 'all', state: 'all' }; a.renderGuide(); const card = document.querySelector('.entry[data-id="crosswalk-choir"]'); const ok = !!card && card.classList.contains('st-observed') && /id="sk-/.test(card.innerHTML); if (!had) delete a.p.guide['crosswalk-choir']; a.guideFilter = prevF; a.renderGuide(); return ok; });
+    check('journal Field Guide shows observed Lingerlings as pencil sketches', sketch);
+    check('map palette follows the time of day', ['dawn', 'day', 'dusk', 'night'].includes(await page.evaluate(() => window.__fm.renderer.phase)));
     check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 52);
     await page.click('[data-act="gfilter-s"][data-v="all"]');
     await page.click('[data-act="gfilter-h"][data-v="water"]');
@@ -145,7 +153,7 @@ try {
     await page.waitForSelector('#v-battle [data-act="comp"]');
     const apAfter = await page.evaluate(() => window.__fm.p.ap);
     check('starting a normal encounter spends AP', apAfter < apBefore, `${apBefore} → ${apAfter}`);
-    check('top bar shows AP and Field Jars', /⚡/.test(await page.textContent('#kitPill')) && /🫙/.test(await page.textContent('#kitPill')));
+    check('top bar shows AP and Field Jars (custom icons, no emoji)', !!(await page.$('#kitPill .ic-ap')) && !!(await page.$('#kitPill .ic-jar')) && !/[⚡🫙🪙]/u.test(await page.textContent('#kitPill')));
     check('Disperse is offered for ordinary signals', !!(await page.$('#v-battle [data-act="act"][data-id="disperse"]')));
     await page.screenshot({ path: OUT + '08-battle-companion.png' });
     const before2 = await battleState(page);
@@ -400,6 +408,9 @@ try {
     await page.waitForSelector('#v-battle .intent');
     const anim = await page.evaluate(() => getComputedStyle(document.querySelector('.arena .art svg')).animationName);
     check('reduced motion disables battle animation', anim === 'none', anim);
+    await page.click('#v-battle [data-act="act"][data-id="probe"]');
+    await page.waitForTimeout(200);
+    check('reduced motion skips battle effects', !(await page.$('#arena .fx')));
     await page.screenshot({ path: OUT + '17-iphone-se-battle.png', fullPage: true });
     await ctx.close();
   }
@@ -464,6 +475,16 @@ try {
     await page.screenshot({ path: OUT + '24-wide-researcher.png' });
     await page.click('#tab-guide');
     await page.screenshot({ path: OUT + '25-wide-guide.png' });
+    await page.evaluate(() => window.__fm.rareSplash('neonarch', 6, false, false));
+    check('a Legendary appearance shows a full-screen splash', /LEGENDARY/.test(await page.textContent('.splash')));
+    await page.screenshot({ path: OUT + '26-legendary-splash.png' });
+    await page.click('.splash');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { const a = window.__fm; a.showEnding(null, { messages: ['Chapter complete: The Quiet Signal (+100 XP).'] }); });
+    check('chapter completion shows the ending scene', /The Quiet Signal/.test(await page.textContent('#modal .ending')));
+    await page.waitForTimeout(6000);
+    await page.screenshot({ path: OUT + '27-chapter-ending.png' });
+    await page.click('#modal [data-act="result-map"]');
     await ctx.close();
   }
 } catch (e) {

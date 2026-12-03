@@ -288,17 +288,33 @@ const ART: Record<string, Draw> = {
     ${p.sil ? '' : `<g stroke="#ffe58a" stroke-width="2" stroke-linecap="round">${[[20, 80], [80, 78], [30, 14], [72, 12], [12, 64], [88, 62]].map(([x, y]) => `<path d="M${x} ${y} l2 -6 m-2 6 l-4 -3"/>`).join('')}</g><path d="M0 8 L100 4" stroke="${p.k}" stroke-width="1.6"/>`}`,
 };
 
+/** Signature idle motion per species (CSS classes idle-*). */
+const MOTIONS: Record<string, string[]> = {
+  flap: ['porchlight-moth', 'lampwright-moth', 'mossquito', 'mossdrake', 'ticketbat', 'junction-phoenix', 'meridian', 'hedgewhistle', 'static-lark', 'rooftop-griffin', 'postling'],
+  blink: ['crosswalk-choir', 'boulevard-choir', 'marquee-kirin'],
+  flicker: ['neonewt', 'neonarch', 'windowwake'],
+  float: ['rainprint', 'fogloom', 'moonwell-whale', 'bloomwraith', 'stargazer-fawn', 'beaconback'],
+  swim: ['coinkoi', 'wakeray', 'runnel-otter'],
+  vibrate: ['railknell', 'escalapillar'],
+  hop: ['turnstile-hare', 'gatekeeper-hare', 'curbsprout', 'pavement-lion', 'pinecub', 'plugpup', 'hydrant-hound', 'padtoad', 'sprinklershrew', 'parcelpine'],
+  sway: ['rootscript', 'hollowheart', 'sylvastag', 'thimbleknight', 'flyerling', 'midnight-terminus', 'muralynx', 'semaphore-stag'],
+  skitter: ['skimmerling', 'stonestride', 'gapgecko', 'platform-monitor', 'bottlecrab'],
+  creep: ['shelterback', 'bollardsnail'],
+};
+export const IDLE: Record<string, string> = Object.fromEntries(Object.entries(MOTIONS).flatMap(([m, ids]) => ids.map((id) => [id, m])));
+
 /** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */
 const VARIANT_SHIFT = 150;
 
-export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean } = {}): string {
+export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean; sketch?: boolean } = {}): string {
   const sp = SPECIES_BY_ID[id];
   const sil = !!opts.silhouette;
   const draw = ART[id] ?? WAVE3[id];
   const [A, B] = sp?.colors ?? ['#999999', '#dddddd'];
   const u = 'c' + (++uidSeq).toString(36);
   const size = opts.size ?? 96;
-  const flat = sil || opts.flat || size < 40;
+  const sketch = !sil && !!opts.sketch;
+  const flat = sil || opts.flat || size < 40 || sketch;
   const tier = sp?.tier ?? 1;
   const aura = !sil && (opts.aura ?? size >= 80) && (tier >= 3 && tier !== 4 || !!sp?.evolvedFrom);
   const auraColor = sp?.evolvedFrom ? '#ff9a5a' : tier === 6 ? '#ffc93a' : tier === 5 ? '#d65bd0' : '#5b8cff';
@@ -314,13 +330,16 @@ export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: num
       <feOffset in="SourceAlpha" dx="2.2" dy="2.6" result="o2"/><feGaussianBlur in="o2" stdDeviation="1.5" result="b2"/>
       <feComposite in="SourceAlpha" in2="b2" operator="out" result="e2"/><feFlood flood-color="#fffdf4" flood-opacity=".42"/><feComposite in2="e2" operator="in" result="hl"/>
       <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sh"/><feMergeNode in="hl"/></feMerge></filter>`}
+    ${sketch ? `<filter id="sk-${u}" x="-5%" y="-5%" width="110%" height="110%"><feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
+      <feComponentTransfer in="gray" result="pencil"><feFuncR type="table" tableValues="0.24 0.84 0.95 0.97"/><feFuncG type="table" tableValues="0.22 0.81 0.92 0.95"/><feFuncB type="table" tableValues="0.18 0.74 0.86 0.9"/></feComponentTransfer>
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="wob"/><feDisplacementMap in="pencil" in2="wob" scale="2.6" xChannelSelector="R" yChannelSelector="G"/></filter>` : ''}
     ${aura ? `<radialGradient id="au-${u}" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="${auraColor}" stop-opacity=".55"/><stop offset="1" stop-color="${auraColor}" stop-opacity="0"/></radialGradient>` : ''}
   </defs>`;
   const ground = opts.shadow === false ? '' : `<ellipse cx="50" cy="95" rx="30" ry="3.6" fill="${INK}" opacity="${sil ? 0.12 : 0.18}"/>`;
   const sparkles = opts.variant && !sil ? `<g fill="#fff6c2" stroke="#e0b53a" stroke-width=".8">${[[14, 14, 4], [86, 22, 3], [80, 80, 3.5], [10, 62, 2.6]].map(([x, y, r]) => `<path d="M${x} ${y - r * 2} L${x + r * 0.5} ${y - r * 0.5} L${x + r * 2} ${y} L${x + r * 0.5} ${y + r * 0.5} L${x} ${y + r * 2} L${x - r * 0.5} ${y + r * 0.5} L${x - r * 2} ${y} L${x - r * 0.5} ${y - r * 0.5} Z"/>`).join('')}</g>` : '';
   const body = draw ? draw(p) : '';
   const auraLayer = aura ? `<g class="aura t${sp?.evolvedFrom ? 'e' : tier}"><circle cx="50" cy="52" r="50" fill="url(#au-${u})"/>${tier === 6 ? Array.from({ length: 8 }, (_, i) => `<path d="M50 52 L${(50 + Math.cos((i / 8) * Math.PI * 2) * 60).toFixed(1)} ${(52 + Math.sin((i / 8) * Math.PI * 2) * 60).toFixed(1)} L${(50 + Math.cos((i / 8) * Math.PI * 2 + 0.18) * 60).toFixed(1)} ${(52 + Math.sin((i / 8) * Math.PI * 2 + 0.18) * 60).toFixed(1)} Z" fill="${auraColor}" opacity=".18"/>`).join('') : ''}</g>` : '';
-  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${label}">${defs}${auraLayer}${ground}<g class="body" ${sil ? 'opacity="0.85"' : ''} ${opts.variant && !sil ? `filter="url(#gv-${u})"` : ''}><g ${flat ? '' : `filter="url(#vol-${u})"`}>${body}</g></g>${sparkles}</svg>`;
+  return `<svg class="${opts.cls ?? 'creature'}" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${label}">${defs}${auraLayer}${ground}<g class="body idle-${IDLE[id] ?? 'breathe'}" ${sil ? 'opacity="0.85"' : ''} ${opts.variant && !sil ? `filter="url(#gv-${u})"` : ''}><g ${sketch ? `filter="url(#sk-${u})"` : flat ? '' : `filter="url(#vol-${u})"`}>${body}</g></g>${sparkles}</svg>`;
 }
 
 /** Data URL for drawing a portrait onto the map canvas. */

@@ -111,10 +111,10 @@ export const THERMOS_AP = 3;
 
 export interface ShopItem { id: 'jar' | 'jar5' | 'gilded' | 'thermos'; name: string; icon: string; price: number; text: string }
 export const SHOP: ShopItem[] = [
-  { id: 'jar', name: 'Field Jar', icon: '🫙', price: 30, text: 'One capture attempt.' },
-  { id: 'jar5', name: 'Jar Crate (×5)', icon: '📦', price: 135, text: 'Five Field Jars — save 15 coins.' },
-  { id: 'gilded', name: 'Gilded Jar', icon: '✨', price: 120, text: '+15% to a Bind. For Rares and rarer.' },
-  { id: 'thermos', name: 'Thermos of Tea', icon: '☕', price: 60, text: `+${THERMOS_AP} AP. One per day.` },
+  { id: 'jar', name: 'Field Jar', icon: 'jar', price: 30, text: 'One capture attempt.' },
+  { id: 'jar5', name: 'Jar Crate (×5)', icon: 'crate', price: 135, text: 'Five Field Jars — save 15 coins.' },
+  { id: 'gilded', name: 'Gilded Jar', icon: 'gilded', price: 120, text: '+15% to a Bind. For Rares and rarer.' },
+  { id: 'thermos', name: 'Thermos of Tea', icon: 'tea', price: 60, text: `+${THERMOS_AP} AP. One per day.` },
 ];
 
 export function coinsForCapture(speciesId: string, duplicate: boolean, gleaming: boolean): number {
@@ -167,7 +167,7 @@ export function shopHelp(id: ShopHelpId): ShopHelp {
   switch (id) {
     case 'jar':
       return {
-        title: 'Field Jar', icon: '🫙',
+        title: 'Field Jar', icon: 'jar',
         what: 'Field Jars are your capture devices. Every Bind uses one jar, whether the capture works or not. With no jars you cannot Bind at all.',
         use: ['Bring a Lingerling into the capture band (Flux at or below 50%).', 'Attune to raise your odds.', 'Tap Bind — one jar is used and the capture chance on the button is rolled.'],
         when: 'Buy one when you are about to run out, or mid-encounter: jars bought during a fight go straight into it.',
@@ -175,7 +175,7 @@ export function shopHelp(id: ShopHelpId): ShopHelp {
       };
     case 'jar5':
       return {
-        title: 'Jar Crate (×5)', icon: '📦',
+        title: 'Jar Crate (×5)', icon: 'crate',
         what: 'Five Field Jars in one box — the same jars as the single ones, for 27 coins each instead of 30.',
         use: ['All five jars are added to your kit at once.', 'Each Bind uses one jar.', 'If you buy it during an encounter, the jars go straight into that fight.'],
         when: 'Best before a long session or a hunt for rare Lingerlings, when several Binds might miss.',
@@ -183,7 +183,7 @@ export function shopHelp(id: ShopHelpId): ShopHelp {
       };
     case 'gilded':
       return {
-        title: 'Gilded Jar', icon: '✨',
+        title: 'Gilded Jar', icon: 'gilded',
         what: `A better capture device. A Gilded Bind adds +${Math.round(GILDED_BONUS * 100)}% to your capture chance (still capped at 95%) and uses one Gilded Jar instead of a Field Jar.`,
         use: ['In an encounter, a Gilded Bind button appears next to Bind when you own one.', 'Bring the Lingerling into the capture band and Attune first.', 'Tap Gilded Bind for the boosted chance.'],
         when: 'Save them for Rare, Ultra Rare and Legendary Lingerlings — they are hard to bind and slip away if you take too long.',
@@ -191,7 +191,7 @@ export function shopHelp(id: ShopHelpId): ShopHelp {
       };
     case 'thermos':
       return {
-        title: 'Thermos of Tea', icon: '☕',
+        title: 'Thermos of Tea', icon: 'tea',
         what: `Gives you +${THERMOS_AP} AP (Action Points) immediately. AP is spent to start encounters, and normally refills at 1 point every 6 minutes.`,
         use: ['Buy it when your AP is low and you want to keep playing now.', `The ${THERMOS_AP} AP are added instantly.`, 'You can buy one Thermos per day, and not while your AP is already full.'],
         when: 'Good for finishing a Daily Request or chasing a rare signal before it shifts at the top of the hour.',
@@ -199,7 +199,7 @@ export function shopHelp(id: ShopHelpId): ShopHelp {
       };
     case 'sell':
       return {
-        title: 'Sell Residue', icon: '◌',
+        title: 'Sell Residue', icon: 'residue',
         what: `Trade Residue for coins at ${RESIDUE_SELL} coins each. Residue comes from Dispersing Lingerlings.`,
         use: ['Tap Sell 1 or Sell all in the shop.', 'Coins are added immediately.', 'The Residue is gone — it cannot be bought back.'],
         when: 'Only when you have more Residue than you need and want coins for something specific.',

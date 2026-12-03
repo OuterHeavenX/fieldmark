@@ -152,6 +152,20 @@ An equipped companion evolves in place. Evolved forms have stronger companion ab
 
 **Battle stages.** Each habitat has its own backdrop (skyline, pond, park, platform), lit by your local time of day: dawn, day, dusk or night with stars and lit windows.
 
+## Visuals
+
+- **Custom icons:** hand-drawn SVG icons for jars, Gilded Jars, coins, AP, Residue, tea, crates, requests and the shop (`src/icons.css`, generated). They look the same on every device, unlike emoji.
+- **Capture jar:** Bind throws a jar, swirls the Lingerling in, and wobbles 1–3 times (more wobbles means better odds) before sealing with a burst, or popping open on a miss. The turn is saved before the animation plays, so a reload can't change the outcome.
+- **Move effects:**
+  - Your moves: Probe fires a light beam, Brace raises a shield that cracks when it's hit, and Attune draws tightening rings.
+  - Their moves: strikes slash, a charge glows with orbiting sparks, a release lands with a shockwave and screen shake, drains pull particles out of you, and surges send motes rising.
+  - Companions slide in with an assist card.
+- **Signature idle motions:** each Lingerling moves in its own way. Moths flap, signs blink or flicker, whales float, hares hop, trees sway, the Railknell vibrates, striders skitter.
+- **Map by time of day:** dawn, day, dusk and night palettes. At night you get lit windows and street-lamp glow, and at any hour there's shimmering water and hatched parks. Overlapping signals stack into numbered clusters; tap one to zoom in.
+- **Journal Field Guide:** observed Lingerlings are pencil sketches, cataloged ones are taped-in photos, and STUDIED and MASTERED stamps mark research levels. Notes are hand-lettered (Noteworthy on iPhone).
+- **Celebrations:** a level-up ribbon with confetti, a full-screen "A RARE / ULTRA RARE / LEGENDARY LINGERLING APPEARS!" splash, and a chapter ending scene with the Midnight Terminus departing.
+- **Reduced motion:** all of these respect the setting. Effects and the jar animation are skipped, and splashes stay brief and static.
+
 ## Layouts
 
 - **Phones (portrait):** a full-height map with a bottom sheet listing signals.
