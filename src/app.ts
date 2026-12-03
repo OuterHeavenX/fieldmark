@@ -59,6 +59,7 @@ export class App {
   view: View = 'explore';
   busy = false;
   lastBattle: BattleState | null = null;
+  researcherTab = 'profile';
   /** Visual effects to play on the next battle render (cleared after use). */
   fx: { action?: AbilityId; enemy?: string | null; companion?: string } | null = null;
   sheetOpen = true;
@@ -348,6 +349,7 @@ export class App {
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
+      case 'rtab': this.researcherTab = t.dataset.v!; if (this.view !== 'researcher') this.setView('researcher'); else this.renderResearcher(); this.root.querySelector('#v-researcher')?.scrollTo({ top: 0 }); break;
       case 'shop-item': this.openShopItem(t.dataset.id as ShopHelpId); break;
       case 'coins-info': this.openCoinsInfo(); break;
       case 'evolve': this.evolveNow(t.dataset.id!); break;
@@ -480,7 +482,7 @@ export class App {
     html += `<div class="row between"><div><b>${esc(info.title)}</b><div class="muted" style="font-size:13px">${esc(info.hint)}</div></div></div>`;
     if (this.sheetOpen) {
       if (matchMedia('(min-width: 760px)').matches) html += this.requestsHtml(true);
-      else if (this.p.requests) { const st = this.p.requests; const n = st.done.filter(Boolean).length; html += `<button class="req-pill" data-act="tab" data-v="researcher"><i class="ic ic-requests" aria-hidden="true"></i> Daily Requests <b>${n}/3</b>${st.bonus ? ' · bonus earned' : ''} <span aria-hidden="true">›</span></button>`; }
+      else if (this.p.requests) { const st = this.p.requests; const n = st.done.filter(Boolean).length; html += `<button class="req-pill" data-act="rtab" data-v="goals"><i class="ic ic-requests" aria-hidden="true"></i> Daily Requests <b>${n}/3</b>${st.bonus ? ' · bonus earned' : ''} <span aria-hidden="true">›</span></button>`; }
     }
     if (this.sheetOpen) {
       if (sel) {
@@ -550,9 +552,10 @@ export class App {
     this.refreshSignals();
     const s = this.signals.find((x) => x.kind === 'survey' && x.speciesId === rec.speciesId);
     if (s) this.selected = s.id;
-    this.toast(clue ? `Clue: ${clue}` : 'You hold still and listen… a new lead resolves nearby.');
     this.renderTop();
     this.refreshSignals();
+    // toast last, so a rare-signal chime from the refresh can't hide the clue
+    this.toast(clue ? `Clue: ${clue}` : 'You hold still and listen… a new lead resolves nearby.');
   }
 
   // ------------------------------------------------------------------ battle
@@ -927,16 +930,11 @@ export class App {
     const caps = SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0);
     const c = p.chapter;
     const aDone = [c.a1, c.a2 >= 2 && c.step >= 4, c.a3];
-    el.innerHTML = `
-      <div class="card"><div class="row between"><h2>Researcher · Lv ${p.level}</h2><span class="badge ${this.mode === 'live' ? 'live' : ''}">${this.mode}</span></div>
-        <div class="row between" style="font-size:13px"><span>XP ${p.xp}/${xpToNext(p.level)}</span><span>HP ${currentHp(p, this.now())}/${maxHp(p)} · Focus ${6 + Math.floor(p.attrs.perception / 2)}</span></div>
-        <div class="bar xp"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
-        <p><b>${p.skillPoints}</b> skill point${p.skillPoints === 1 ? '' : 's'} available — earned at each level-up.</p></div>
-      <div class="card">${this.requestsHtml()}</div>
-      <div class="card"><div class="req-head"><h2>Evolution Lab</h2><button class="info" data-act="evo-info" aria-label="How evolution works">ⓘ</button></div>
+    const secRequests = `<div class="card">${this.requestsHtml()}</div>`;
+    const secEvo = `<div class="card"><div class="req-head"><h2>Evolution Lab</h2><button class="info" data-act="evo-info" aria-label="How evolution works">ⓘ</button></div>
         <p class="fine">Collect copies (duplicate captures) to evolve. Evolving uses all but one copy, plus Residue and coins, and needs a minimum level — some lines only evolve at certain times of day.</p>
-        ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>
-      <div class="card"><h2>Field Kit</h2>
+        ${SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0).map((s) => { const e = s.evolution!; const c = copiesOf(p, s.id); const ok = evolutionChecks(p, s.id, this.now(), this.tz).ok; return `<button class="evo-line" data-act="entry" data-id="${s.id}">${creatureSvg(s.id, { size: 40, flat: true })}<span class="t"><b>${esc(s.name)} ➜ ${p.guide[e.to] ? esc(SPECIES_BY_ID[e.to].name) : '???'}</b><span class="bar xp"><i style="width:${Math.min(100, (100 * c) / e.copies)}%"></i></span><small>${c}/${e.copies} copies · Lv ${e.level} · ${e.residue} Residue · ${e.coins} coins${e.phases ? ' · ' + e.phases.join('/') : ''}</small></span>${ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready</span>' : ''}</button>`; }).join('') || '<p class="muted">Capture an evolvable Lingerling (Porchlight Moth, Crosswalk Choir, Curbsprout, Turnstile Hare, Plugpup, Skimmerling, Gapgecko, Mossquito) to start.</p>'}</div>`;
+    const secKit = `<div class="card"><h2>Field Kit</h2>
         <div class="row between" style="margin:6px 0"><span><i class="ic ic-ap" aria-hidden="true"></i> Action Points</span><b>${currentAp(p, this.now())}/${apMax(p)}</b></div>
         <div class="bar xp" aria-label="Action Points"><i style="width:${(100 * currentAp(p, this.now())) / apMax(p)}%"></i></div>
         <p class="fine">Starting an encounter costs AP (Common 1 · Uncommon 2 · Rare 3 · Ultra Rare 4 · Legendary 5). +1 AP every 6 minutes${currentAp(p, this.now()) < apMax(p) ? ` (next in ${fmtClock(msToNextAp(p, this.now()))})` : ''}; full refill on level-up.</p>
@@ -947,20 +945,20 @@ export class App {
         <p class="fine">Every Bind uses a jar, hit or miss. Disperse Lingerlings for Residue, then craft. +${DAILY_JARS} jars restock each day; +1 per level-up; assignments give more.</p>
         <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="craft" data-id="jar" ${p.residue >= JAR_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${JAR_COST} Residue`}"`}>Craft Field Jar<small>${JAR_COST} Residue</small></button>
           <button class="btn gold" data-act="craft" data-id="gilded" ${p.residue >= GILDED_COST && !p.battle ? '' : `aria-disabled="true" data-why="${p.battle ? 'Finish your encounter first' : `Needs ${GILDED_COST} Residue`}"`}>Craft Gilded Jar<small>${GILDED_COST} Residue</small></button>
-          <button class="btn primary" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Shop<small>Spend coins</small></button></div></div>
-      <div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
-        <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>
-      <div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
+          <button class="btn primary" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Shop<small>Spend coins</small></button></div></div>`;
+    const secAttrs = `<div class="card"><h2>Attributes</h2>${(Object.keys(ATTR_INFO) as Attr[]).map((a) => `<div class="row between" style="margin:8px 0"><div><b>${ATTR_INFO[a].name} ${p.attrs[a]}</b><div class="muted" style="font-size:13px">${ATTR_INFO[a].text}</div></div>
+        <button class="btn" data-act="attr" data-id="${a}" aria-label="Raise ${ATTR_INFO[a].name}" ${p.skillPoints > 0 && p.attrs[a] < MAX_ATTR ? '' : `aria-disabled="true" data-why="${p.attrs[a] >= MAX_ATTR ? 'Maxed' : 'No skill points'}"`}>+1</button></div>`).join('')}</div>`;
+    const secAbilities = `<div class="card"><h2>Abilities</h2>${(Object.keys(ABILITIES) as AbilityId[]).map((id) => {
         const a = ABILITIES[id]; const has = p.unlocked.includes(id); const cu = canUnlock(p, id);
         return `<div class="row between" style="margin:8px 0"><div><b>${a.name}${a.cost ? ` · ${a.cost} Focus` : ''}</b>${a.unlock ? ` <span class="chip">${ATTR_INFO[a.unlock.attr].name} · Lv ${a.unlock.level}</span>` : ''}<div class="muted" style="font-size:13px">${esc(a.text)}</div></div>
           ${has ? '<span class="chip" style="color:var(--good)">Known</span>' : `<button class="btn" data-act="unlock" data-id="${id}" ${cu.ok ? '' : `aria-disabled="true" data-why="${esc(cu.why!)}"`}>Learn</button>`}</div>`;
-      }).join('')}</div>
-      <div class="card"><h2>Companions <span class="muted" style="font-size:14px">(${p.companions.length}/2)</span></h2>
+      }).join('')}</div>`;
+    const secCompanions = `<div class="card"><h2>Companions <span class="muted" style="font-size:14px">(${p.companions.length}/2)</span></h2>
         ${caps.length ? caps.map((s) => `<div class="row between" style="margin:8px 0"><div class="row">${creatureSvg(s.id, { size: 44 })}<div><b>${esc(s.name)}</b><div class="muted" style="font-size:13px">${esc(s.companion.name)}: ${esc(s.companion.text)}</div></div></div>
-          <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Lingerling to gain a companion.</p>'}</div>
-      <div class="card"><h2>Research assignments</h2>${ASSIGNMENTS.map((a, i) => `<div style="margin:8px 0"><b>${aDone[i] ? '✅' : '⬜️'} ${a.name}</b> <span class="chip">${a.teaches}</span><div class="muted" style="font-size:13px">${a.text}${i === 1 ? ` (${Math.min(2, c.a2)}/2)` : ''}</div></div>`).join('')}
-        <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>
-      <div class="card"><h2>Settings</h2>
+          <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Lingerling to gain a companion.</p>'}</div>`;
+    const secAssign = `<div class="card"><h2>Research assignments</h2>${ASSIGNMENTS.map((a, i) => `<div style="margin:8px 0"><b>${aDone[i] ? '✅' : '⬜️'} ${a.name}</b> <span class="chip">${a.teaches}</span><div class="muted" style="font-size:13px">${a.text}${i === 1 ? ` (${Math.min(2, c.a2)}/2)` : ''}</div></div>`).join('')}
+        <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>`;
+    const secSettings = `<div class="card"><h2>Settings</h2>
         <div class="row between" style="margin:6px 0"><span>Sound</span><button class="btn" data-act="mute" aria-pressed="${this.save.settings.muted}">${this.save.settings.muted ? 'Muted' : 'On'}</button></div>
         <div style="margin:6px 0"><span>Reduced motion</span><div class="filters" role="group" aria-label="Reduced motion">${(['system', 'on', 'off'] as const).map((v) => `<button data-act="motion" data-v="${v}" aria-pressed="${this.save.settings.reducedMotion === v}">${v === 'system' ? 'Follow system' : v === 'on' ? 'Reduce' : 'Full motion'}</button>`).join('')}</div></div>
         <div class="row" style="flex-wrap:wrap;margin:6px 0"><button class="btn" data-act="${this.mode === 'live' ? 'to-demo' : 'to-live'}">Switch to ${this.mode === 'live' ? 'Demo' : 'My Location'}</button></div>
@@ -970,6 +968,43 @@ export class App {
         <h3>Privacy</h3><p class="fine">Your location stays in memory while the game is open and visible; it is never written to saves, links, logs or analytics (there are none). ${esc(this.mode === 'demo' ? demoSource.privacyNote : openFreeMap.privacyNote)}</p>
         <p class="fine">Map: ${this.source.attributionHtml}</p>
         <button class="btn ghost" data-act="reset-mode">Reset ${this.mode} progress…</button></div>`;
+    const now = this.now();
+    const evoReady = SPECIES.filter((s) => s.evolution && (p.guide[s.id]?.captures ?? 0) > 0 && evolutionChecks(p, s.id, now, this.tz).ok).length;
+    const reqDone = p.requests ? p.requests.done.filter(Boolean).length : 0;
+    const tabs: { id: string; label: string; icon: string; badge?: string; hot?: boolean }[] = [
+      { id: 'profile', label: 'Skills', icon: 'spark', badge: p.skillPoints ? String(p.skillPoints) : '', hot: p.skillPoints > 0 },
+      { id: 'companions', label: 'Companions', icon: 'note', badge: `${p.companions.length}/2` },
+      { id: 'evolution', label: 'Evolution', icon: 'gilded', badge: evoReady ? String(evoReady) : '', hot: evoReady > 0 },
+      { id: 'kit', label: 'Kit & Shop', icon: 'jar', badge: String(p.jars) },
+      { id: 'goals', label: 'Goals', icon: 'requests', badge: `${reqDone}/3`, hot: !!p.requests && reqDone < 3 },
+      { id: 'settings', label: 'Settings', icon: 'shop' },
+    ];
+    const tab = tabs.some((x) => x.id === this.researcherTab) ? this.researcherTab : 'profile';
+    const body: Record<string, string> = {
+      profile: `<div class="rs-grid">${secAttrs}${secAbilities}</div>`,
+      companions: secCompanions,
+      evolution: secEvo,
+      kit: secKit,
+      goals: `<div class="rs-grid">${secRequests}${secAssign}</div>`,
+      settings: secSettings,
+    };
+    const ap = currentAp(p, now);
+    el.innerHTML = `<div class="rs">
+      <header class="rs-head card">
+        <div class="rs-id"><span class="rs-avatar" aria-hidden="true"><i class="ic ic-note"></i></span>
+          <div class="rs-name"><b>Researcher · Lv ${p.level}</b><span class="badge ${this.mode === 'live' ? 'live' : ''}">${this.mode}</span>
+            <div class="bar xp" aria-label="XP ${p.xp} of ${xpToNext(p.level)}"><i style="width:${(100 * p.xp) / xpToNext(p.level)}%"></i></div>
+            <small class="muted">XP ${p.xp}/${xpToNext(p.level)} · HP ${currentHp(p, now)}/${maxHp(p)}</small></div></div>
+        <div class="rs-kit">
+          <button class="rs-stat" data-act="rtab" data-v="kit"><i class="ic ic-ap" aria-hidden="true"></i><b>${ap}</b><small>/${apMax(p)} AP</small></button>
+          <button class="rs-stat" data-act="rtab" data-v="kit"><i class="ic ic-jar" aria-hidden="true"></i><b>${p.jars}</b><small>jars</small></button>
+          <button class="rs-stat" data-act="shop"><i class="ic ic-coin" aria-hidden="true"></i><b>${p.coins}</b><small>coins</small></button>
+          ${p.skillPoints ? `<button class="rs-stat hot" data-act="rtab" data-v="profile"><i class="ic ic-spark" aria-hidden="true"></i><b>${p.skillPoints}</b><small>to spend</small></button>` : ''}
+        </div>
+      </header>
+      <nav class="rs-nav" role="tablist" aria-label="Researcher sections">${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="rtab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}"><i class="ic ic-${x.icon}" aria-hidden="true"></i><span>${x.label}</span>${x.badge ? `<em class="${x.hot ? 'hot' : ''}">${x.badge}</em>` : ''}</button>`).join('')}</nav>
+      <section class="rs-body" role="tabpanel">${body[tab]}</section>
+    </div>`;
   }
 
   doExport() {
@@ -1013,7 +1048,7 @@ export class App {
       ${st.list.map((r, i) => `<button class="req ${st.done[i] ? 'done' : ''}" data-act="req" data-i="${i}" aria-label="${esc(r.text)}: ${st.progress[i]} of ${r.target}. Tap for details.">
         <span class="req-t">${st.done[i] ? '✅' : '⬜️'} ${esc(r.text)}<span class="chev" aria-hidden="true">›</span></span>
         <span class="req-m">${st.progress[i]}/${r.target} · <i class="ic ic-coin" aria-hidden="true"></i> ${r.coins}${r.jars ? ` · <i class="ic ic-jar" aria-hidden="true"></i> ${r.jars}` : ''}</span>
-        <i style="width:${(100 * st.progress[i]) / r.target}%"></i></button>`).join('')}</div>`;
+        <i class="req-bar" style="width:${(100 * st.progress[i]) / r.target}%"></i></button>`).join('')}</div>`;
   }
 
   requestsResetIn(): string {

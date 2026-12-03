@@ -213,6 +213,7 @@ try {
     await page.click('#modal [data-act="close"]');
     // export / import
     await page.click('#tab-researcher');
+    await page.click('[data-act="rtab"][data-v="settings"]');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="export"]')]);
     const path = OUT + 'export.json';
     await dl.saveAs(path);
@@ -471,7 +472,19 @@ try {
     check('evolution through the UI creates the evolved form and spends the costs', ev.g && ev.g.state === 'cataloged' && ev.c === 1 && ev.res === 10 && ev.coins === 250, JSON.stringify(ev));
     await page.click('#modal [data-act="close"]');
     await page.click('#tab-researcher');
+    await page.click('[data-act="rtab"][data-v="evolution"]');
     await page.waitForSelector('#v-researcher .evo-line');
+    const rsLayout = await page.evaluate(() => { const v = document.querySelector('#v-researcher'); const nav = document.querySelector('.rs-nav').getBoundingClientRect(); const body = document.querySelector('.rs-body').getBoundingClientRect(); return { hScroll: v.scrollWidth > v.clientWidth + 2, navLeft: nav.right <= body.left + 2 }; });
+    check('wide Researcher: one screen with a side menu and no sideways scrolling', !rsLayout.hScroll && rsLayout.navLeft, JSON.stringify(rsLayout));
+    for (const tabId of ['profile', 'companions', 'kit', 'goals', 'settings']) {
+      await page.click(`[data-act="rtab"][data-v="${tabId}"]`);
+      const ok = await page.evaluate(() => { const v = document.querySelector('#v-researcher'); return v.scrollWidth <= v.clientWidth + 2 && !!document.querySelector('.rs-body .card'); });
+      if (!ok) check(`Researcher section ${tabId} fits without sideways scrolling`, false);
+    }
+    check('every Researcher section opens and fits the screen', true);
+    await page.click('[data-act="rtab"][data-v="profile"]');
+    await page.screenshot({ path: OUT + '24b-wide-researcher-profile.png' });
+    await page.click('[data-act="rtab"][data-v="evolution"]');
     await page.screenshot({ path: OUT + '24-wide-researcher.png' });
     await page.click('#tab-guide');
     await page.screenshot({ path: OUT + '25-wide-guide.png' });

@@ -166,6 +166,11 @@ An equipped companion evolves in place. Evolved forms have stronger companion ab
 - **Celebrations:** a level-up ribbon with confetti, a full-screen "A RARE / ULTRA RARE / LEGENDARY LINGERLING APPEARS!" splash, and a chapter ending scene with the Midnight Terminus departing.
 - **Reduced motion:** all of these respect the setting. Effects and the jar animation are skipped, and splashes stay brief and static.
 
+## Look and feel
+
+- **Palette:** bright, child-friendly colors. The top and bottom bars use a purple-to-pink gradient, cards are white, buttons are coral, sky-blue and gold, and the habitat colors are vivid. Headings are rounded, and outlines are deep indigo instead of brown.
+- **Researcher:** fits on one screen. A compact header shows level, XP, AP, jars, coins and unspent skill points, and there are six sections: **Skills, Companions, Evolution, Kit & Shop, Goals, Settings**. Wide screens put the section menu on the left with the content on the right, phones get a tab row, and there's no sideways scrolling.
+
 ## Layouts
 
 - **Phones (portrait):** a full-height map with a bottom sheet listing signals.
