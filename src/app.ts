@@ -209,7 +209,7 @@ export class App {
   restock() {
     if (ensureRequests(this.p, localDay(this.now(), this.tz))) { void this.persist(); }
     const n = dailyRestock(this.p, this.now(), this.tz);
-    if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars and +${DAILY_COINS} coins.`), 600); this.renderTop(); }
+    if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars and +${DAILY_COINS} coins.`, { soft: true }), 600); this.renderTop(); }
   }
 
   setDemoPos() {
@@ -284,7 +284,7 @@ export class App {
     if (!this.pos || !this.cell || !this.mode) { this.signals = []; this.renderSheet(); return; }
     this.signals = buildSignals({ lat: this.pos.lat, lon: this.pos.lon, cell: this.cell, now: this.now(), tzOffsetMin: this.tz, habitatOf: (k) => this.habitat.get(k) ?? 'neutral', profile: this.p });
     if (this.selected && !this.signals.find((s) => s.id === this.selected)) this.selected = null;
-    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); { const lab = RARITY[SPECIES_BY_ID[s.speciesId].tier].label.toLowerCase(); this.toast(`♪ ♪ ♪ ${article(lab) === 'an' ? 'An' : 'A'} ${lab} signal is close: “${s.clue}”`); } }
+    for (const s of this.signals) if (s.chime && s.playable && !this.chimed.has(s.id)) { this.chimed.add(s.id); sfx.chimes(); { const lab = RARITY[SPECIES_BY_ID[s.speciesId].tier].label.toLowerCase(); this.toast(`♪ ♪ ♪ ${article(lab) === 'an' ? 'An' : 'A'} ${lab} signal is close: “${s.clue}”`, { soft: true }); } }
     const r = this.renderer;
     r.player = { x: lonToX(this.pos.lon), y: latToY(this.pos.lat), accPx: 0 };
     const mpu = 40075016.686 * Math.cos((this.pos.lat * Math.PI) / 180);
@@ -301,7 +301,7 @@ export class App {
   tick() {
     if (!this.mode) return;
     const w = timeWindow(this.now());
-    if (w !== this.lastWindow) { this.lastWindow = w; pruneClaims(this.p, w); this.refreshSignals(); this.toast('The hour turned — signals have shifted.'); }
+    if (w !== this.lastWindow) { this.lastWindow = w; pruneClaims(this.p, w); this.refreshSignals(); this.toast('The hour turned — signals have shifted.', { soft: true }); }
     this.restock();
     this.renderKit();
     if (this.view === 'explore') { this.renderSheet(); this.renderBanner(); }
@@ -546,7 +546,7 @@ export class App {
     const clue = onSurvey(this.p);
     const reqMsgs: string[] = [];
     trackSurvey(this.p, reqMsgs);
-    if (reqMsgs.length) setTimeout(() => this.toast(reqMsgs.join(' ')), 2600);
+    if (reqMsgs.length) setTimeout(() => this.toast(reqMsgs.join(' '), { soft: true }), 2600);
     void this.persist();
     sfx.attune();
     this.refreshSignals();
@@ -915,7 +915,7 @@ export class App {
     void this.persist();
     sfx.tap();
     this.toast(this.p.companions.includes(id) ? `${SPECIES_BY_ID[id].name} joins you as a companion.` : 'Companion unequipped.');
-    if (before === 1 && this.p.chapter.step === 2) setTimeout(() => this.toast('New goal: follow the hum. Survey or study signals for clues.'), 1800);
+    if (before === 1 && this.p.chapter.step === 2) setTimeout(() => this.toast('New goal: follow the hum. Survey or study signals for clues.', { soft: true }), 1800);
     if (this.view === 'researcher') this.renderResearcher();
     if (this.root.querySelector('#modal .panel')) this.openEntry(id);
     this.renderTop();
@@ -1250,12 +1250,28 @@ export class App {
   }
   closeModal() { this.root.querySelector('#modal')!.innerHTML = ''; }
   private toastTimer = 0;
-  toast(msg: string) {
+  private toastUntil = 0;
+  private toastQueue: string[] = [];
+  /**
+   * Show a message. Direct results of a tap replace whatever is showing; `soft` (background)
+   * messages wait their turn so they never hide the result of what the player just did.
+   */
+  toast(msg: string, opts: { soft?: boolean } = {}) {
     if (!msg) return;
+    if (opts.soft && Date.now() < this.toastUntil) { if (!this.toastQueue.includes(msg)) this.toastQueue.push(msg); return; }
+    this.showToast(msg);
+  }
+  private showToast(msg: string) {
     const t = this.root.querySelector('#toast')!;
     t.innerHTML = `<div class="toast">${esc(msg)}</div>`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => { t.innerHTML = ''; }, 4200);
+    this.toastUntil = Date.now() + 4200;
+    this.toastTimer = window.setTimeout(() => {
+      t.innerHTML = '';
+      this.toastUntil = 0;
+      const next = this.toastQueue.shift();
+      if (next) setTimeout(() => this.showToast(next), 250);
+    }, 4200);
   }
 }
 

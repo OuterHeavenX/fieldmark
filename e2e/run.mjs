@@ -143,7 +143,7 @@ try {
     await page.click('[data-act="survey"]');
     await page.waitForTimeout(300);
     const clues = await page.evaluate(() => window.__fm.p.chapter.clues);
-    check('stationary Survey pulls a new lead and a trail clue', clues === 1 && /Clue:/.test(await page.textContent('#toast')));
+    { const tt = await page.textContent('#toast'); check('stationary Survey pulls a new lead and a trail clue', clues === 1 && /Clue:/.test(tt), `clues=${clues} toast=${tt}`); }
 
     // next encounter using the companion ability
     const nb = await page.evaluate(() => window.__fm.signals.find((s) => s.kind !== 'chapter' && s.playable)?.id);
