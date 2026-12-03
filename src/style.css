@@ -351,3 +351,12 @@ button.check:active { background: #fff8e6; }
 .statusline { font-weight: 700; margin: 6px 0 4px; color: var(--accent2); }
 .statusline.met { color: var(--good); }
 .req-head h3 { margin: 10px 0 4px; }
+
+/* ---------- Shop explanation cards ---------- */
+.info { min-width: 40px; min-height: 40px; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper2); font-size: 18px; font-weight: 800; cursor: pointer; }
+.shop li { padding: 4px 10px 4px 4px; }
+.shop-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-radius: 10px; padding: 6px; font: inherit; color: inherit; cursor: pointer; min-height: 56px; }
+.shop-info:active { background: #fff8e6; }
+.shop-info .chev { font-size: 13px; color: var(--accent2); font-weight: 700; }
+.shop-hero { font-size: 44px; width: 64px; height: 64px; display: grid; place-items: center; background: var(--paper2); border: 2px solid var(--ink); border-radius: 16px; }
+.modal .panel:focus { outline: none; }

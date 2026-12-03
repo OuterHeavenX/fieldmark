@@ -158,3 +158,60 @@ export function sellResidue(p: Profile, n: number): { ok: boolean; why?: string 
   p.coins += n * RESIDUE_SELL;
   return { ok: true };
 }
+
+// ---------------------------------------------------------------- explanation cards
+export type ShopHelpId = ShopItem['id'] | 'sell';
+export interface ShopHelp { title: string; icon: string; what: string; use: string[]; when: string; tip: string }
+
+export function shopHelp(id: ShopHelpId): ShopHelp {
+  switch (id) {
+    case 'jar':
+      return {
+        title: 'Field Jar', icon: '🫙',
+        what: 'Field Jars are your capture devices. Every Bind uses one jar, whether the capture works or not. With no jars you cannot Bind at all.',
+        use: ['Bring a Lingerling into the capture band (Flux at or below 50%).', 'Attune to raise your odds.', 'Tap Bind — one jar is used and the capture chance on the button is rolled.'],
+        when: 'Buy one when you are about to run out, or mid-encounter: jars bought during a fight go straight into it.',
+        tip: `Crafting is cheaper: ${JAR_COST} Residue makes a jar in Researcher → Field Kit, and you get +${DAILY_JARS} free jars each day from day two.`,
+      };
+    case 'jar5':
+      return {
+        title: 'Jar Crate (×5)', icon: '📦',
+        what: 'Five Field Jars in one box — the same jars as the single ones, for 27 coins each instead of 30.',
+        use: ['All five jars are added to your kit at once.', 'Each Bind uses one jar.', 'If you buy it during an encounter, the jars go straight into that fight.'],
+        when: 'Best before a long session or a hunt for rare Lingerlings, when several Binds might miss.',
+        tip: 'Rare and rarer Lingerlings escape after a set number of turns — having spare jars means you can keep trying.',
+      };
+    case 'gilded':
+      return {
+        title: 'Gilded Jar', icon: '✨',
+        what: `A better capture device. A Gilded Bind adds +${Math.round(GILDED_BONUS * 100)}% to your capture chance (still capped at 95%) and uses one Gilded Jar instead of a Field Jar.`,
+        use: ['In an encounter, a Gilded Bind button appears next to Bind when you own one.', 'Bring the Lingerling into the capture band and Attune first.', 'Tap Gilded Bind for the boosted chance.'],
+        when: 'Save them for Rare, Ultra Rare and Legendary Lingerlings — they are hard to bind and slip away if you take too long.',
+        tip: `You can also craft one from ${GILDED_COST} Residue, and the chapter rewards include some.`,
+      };
+    case 'thermos':
+      return {
+        title: 'Thermos of Tea', icon: '☕',
+        what: `Gives you +${THERMOS_AP} AP (Action Points) immediately. AP is spent to start encounters, and normally refills at 1 point every 6 minutes.`,
+        use: ['Buy it when your AP is low and you want to keep playing now.', `The ${THERMOS_AP} AP are added instantly.`, 'You can buy one Thermos per day, and not while your AP is already full.'],
+        when: 'Good for finishing a Daily Request or chasing a rare signal before it shifts at the top of the hour.',
+        tip: 'Leveling up refills your AP completely for free — check if you are close to the next level first.',
+      };
+    case 'sell':
+      return {
+        title: 'Sell Residue', icon: '◌',
+        what: `Trade Residue for coins at ${RESIDUE_SELL} coins each. Residue comes from Dispersing Lingerlings.`,
+        use: ['Tap Sell 1 or Sell all in the shop.', 'Coins are added immediately.', 'The Residue is gone — it cannot be bought back.'],
+        when: 'Only when you have more Residue than you need and want coins for something specific.',
+        tip: `Residue is usually worth more kept: ${JAR_COST} Residue crafts a Field Jar (worth 30 coins), and evolutions need 10–14 Residue.`,
+      };
+  }
+}
+
+export const COINS_INFO = [
+  'Coins are an in-game currency earned by playing. There is no real money anywhere in Fieldmarks.',
+  'Capturing pays 10 × rarity (Ultra Rare 120, Legendary 250); repeat captures pay half, and Gleaming ones pay 50% more.',
+  'Dispersing pays 6 × rarity. Level-ups give +25, chapter assignments +50, the chapter +200, and daily supplies +20 from day two.',
+  'Daily Requests pay coins too — often the fastest way to earn.',
+  'Spend coins here on jars and tea, or on evolutions in the Field Guide.',
+];

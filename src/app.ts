@@ -17,7 +17,7 @@ import {
   xpToNext, type Mode, type Profile, MAX_ATTR,
 } from './game/profile';
 import { CellTracker } from './geo/cellTracker';
-import { apMax, buy, craft, currentAp, dailyRestock, encounterCost, GILDED_COST, JAR_COST, msToNextAp, sellResidue, spendAp, DAILY_JARS, DAILY_COINS, RESIDUE_SELL, SHOP, localDay, type ShopItem } from './game/economy';
+import { apMax, buy, craft, currentAp, dailyRestock, encounterCost, GILDED_COST, JAR_COST, msToNextAp, sellResidue, spendAp, DAILY_JARS, DAILY_COINS, RESIDUE_SELL, SHOP, localDay, shopHelp, COINS_INFO, type ShopItem, type ShopHelpId } from './game/economy';
 import { LocationController, POOR_ACCURACY_M, UNUSABLE_ACCURACY_M } from './geo/location';
 import { demoLatLon, demoSource } from './map/demo';
 import { classifyCell } from './map/habitat';
@@ -334,6 +334,8 @@ export class App {
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
       case 'craft': { const r = craft(this.p, t.dataset.id as 'jar' | 'gilded'); if (r.ok) { sfx.attune(); void this.persist(); this.toast(t.dataset.id === 'jar' ? 'Crafted a Field Jar.' : 'Crafted a Gilded Jar.'); this.renderResearcher(); this.renderKit(); } else this.toast(r.why!); break; }
       case 'shop': this.openShop(); break;
+      case 'shop-item': this.openShopItem(t.dataset.id as ShopHelpId); break;
+      case 'coins-info': this.openCoinsInfo(); break;
       case 'evolve': this.evolveNow(t.dataset.id!); break;
       case 'req': this.openRequest(Number(t.dataset.i)); break;
       case 'evo-req': this.openEvoReq(t.dataset.id!, t.dataset.k as EvoKey); break;
@@ -1014,6 +1016,37 @@ export class App {
   }
 
   // ------------------------------------------------------------------ shop
+  openShopItem(id: ShopHelpId) {
+    const h = shopHelp(id);
+    const p = this.p;
+    const item = SHOP.find((s) => s.id === id);
+    const inBattle = !!p.battle;
+    const jars = inBattle ? (p.battle!.jars ?? 0) : p.jars;
+    const gilded = inBattle ? (p.battle!.gilded ?? 0) : p.gilded;
+    const now = this.now();
+    const owned = id === 'gilded' ? `You own ${gilded} Gilded Jar${gilded === 1 ? '' : 's'}.` : id === 'thermos' ? `Your AP: ${currentAp(p, now)}/${apMax(p)}${p.lastThermosDay === localDay(now, this.tz) ? ' · already used today' : ''}.` : id === 'sell' ? `You have ${p.residue} Residue.` : `You own ${jars} Field Jar${jars === 1 ? '' : 's'}.`;
+    const afford = item ? p.coins >= item.price : p.residue > 0;
+    const thermosBlocked = id === 'thermos' && (p.lastThermosDay === localDay(now, this.tz) || currentAp(p, now) >= apMax(p));
+    const buyBtn = item
+      ? `<button class="btn ${afford && !thermosBlocked ? 'primary' : ''} wide" data-act="buy" data-id="${item.id}" ${afford && !thermosBlocked ? '' : `aria-disabled="true" data-why="${!afford ? `Needs ${item.price} coins` : p.lastThermosDay === localDay(now, this.tz) ? 'One Thermos per day' : 'AP is already full'}"`}>Buy for 🪙 ${item.price}</button>`
+      : `<div class="row"><button class="btn" data-act="sell" data-id="one" ${afford ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${afford ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div>`;
+    this.modal(`<div class="req-modal">
+      <div class="row" style="gap:10px"><span class="shop-hero" aria-hidden="true">${h.icon}</span><div><h2>${esc(h.title)}</h2><div class="muted">${item ? `🪙 ${item.price} coins` : `🪙 ${RESIDUE_SELL} coins each`} · you have 🪙 ${p.coins}</div></div></div>
+      <p class="statusline">${esc(owned)}</p>
+      <h3>What it is</h3><p>${esc(h.what)}</p>
+      <h3>How it works</h3><ol class="how">${h.use.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      <h3>When to use it</h3><p>${esc(h.when)}</p>
+      <p class="tipbox">💡 ${esc(h.tip)}</p>
+      <div style="display:grid;gap:8px">${buyBtn}
+      <button class="btn wide" data-act="shop">← Back to shop</button></div></div>`);
+  }
+
+  openCoinsInfo() {
+    this.modal(`<h2>🪙 How coins work</h2><ul class="how">${COINS_INFO.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+      <p class="statusline">You have 🪙 ${this.p.coins}.</p>
+      <button class="btn wide" data-act="shop">← Back to shop</button>`);
+  }
+
   openShop() {
     if (!this.p) return;
     const p = this.p;
@@ -1023,16 +1056,17 @@ export class App {
     const gilded = inBattle ? (p.battle!.gilded ?? 0) : p.gilded;
     const thermosUsed = p.lastThermosDay === localDay(now, this.tz);
     const owned: Record<string, string> = { jar: `You have ${jars}`, jar5: `You have ${jars}`, gilded: `You have ${gilded}`, thermos: thermosUsed ? 'Used today' : `AP ${currentAp(p, now)}/${apMax(p)}` };
-    this.modal(`<div class="shop-head"><div><h2>Field Supply Shop</h2><p class="muted" style="margin:2px 0 0">Coins are earned by playing — no real money.</p></div><div class="purse" aria-label="${p.coins} coins">🪙 <b>${p.coins}</b></div></div>
+    this.modal(`<div class="shop-head"><div><h2>Field Supply Shop</h2><p class="muted" style="margin:2px 0 0">Coins are earned by playing — no real money.</p></div><div class="row" style="gap:6px"><button class="info" data-act="coins-info" aria-label="How coins work">ⓘ</button><div class="purse" aria-label="${p.coins} coins">🪙 <b>${p.coins}</b></div></div></div>
+      <p class="fine" style="margin:6px 0 0">Tap an item to see what it does.</p>
       ${inBattle ? '<p class="note" style="margin:8px 0">Jars you buy now go straight into your current encounter.</p>' : ''}
       <ul class="shop">${SHOP.map((it) => {
         const afford = p.coins >= it.price;
         const blocked = it.id === 'thermos' && (thermosUsed || currentAp(p, now) >= apMax(p));
         const why = !afford ? `Needs ${it.price} coins` : thermosUsed ? 'One Thermos per day' : 'AP is already full';
-        return `<li><span class="ico" aria-hidden="true">${it.icon}</span><span class="t"><b>${it.name}</b><small>${it.text}</small><small class="muted">${owned[it.id]}</small></span>
+        return `<li><button class="shop-info" data-act="shop-item" data-id="${it.id}" aria-label="${it.name}: what it does"><span class="ico" aria-hidden="true">${it.icon}</span><span class="t"><b>${it.name} <span class="chev" aria-hidden="true">ⓘ</span></b><small>${it.text}</small><small class="muted">${owned[it.id]}</small></span></button>
           <button class="btn ${afford && !blocked ? 'primary' : ''}" data-act="buy" data-id="${it.id}" ${afford && !blocked ? '' : `aria-disabled="true" data-why="${why}"`}>🪙 ${it.price}</button></li>`;
       }).join('')}</ul>
-      <div class="card" style="margin-top:10px"><div class="row between"><div><b>Sell Residue</b><div class="muted" style="font-size:13px">${RESIDUE_SELL} coins each · you have ${p.residue} (crafting is better value: ${JAR_COST} Residue = 1 jar)</div></div></div>
+      <div class="card" style="margin-top:10px"><div class="row between"><div><button class="linkbtn" style="padding:0;color:var(--ink);text-decoration:none" data-act="shop-item" data-id="sell" aria-label="Sell Residue: what it means"><b>Sell Residue ⓘ</b></button><div class="muted" style="font-size:13px">${RESIDUE_SELL} coins each · you have ${p.residue} (crafting is better value: ${JAR_COST} Residue = 1 jar)</div></div></div>
         <div class="row" style="margin-top:6px"><button class="btn" data-act="sell" data-id="one" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell 1</button><button class="btn" data-act="sell" data-id="all" ${p.residue ? '' : 'aria-disabled="true" data-why="No Residue"'}>Sell all</button></div></div>
       <p class="fine">Earn coins: captures (10 × rarity, Ultra Rare 120, Legendary 250), Disperse (6 × rarity), level-ups (+25), assignments (+50), chapter (+200) and daily supplies (+${DAILY_COINS}).</p>
       <button class="btn wide" data-act="close">Close</button>`);
@@ -1041,8 +1075,9 @@ export class App {
   // ------------------------------------------------------------------ ui helpers
   modal(html: string) {
     const m = this.root.querySelector('#modal')!;
-    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="panel">${html}</div></div>`;
-    (m.querySelector('button') as HTMLButtonElement | null)?.focus();
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="panel" tabindex="-1">${html}</div></div>`;
+    const panel = m.querySelector<HTMLElement>(".panel");
+    if (panel) { panel.scrollTop = 0; panel.focus({ preventScroll: true }); }
   }
   closeModal() { this.root.querySelector('#modal')!.innerHTML = ''; }
   private toastTimer = 0;

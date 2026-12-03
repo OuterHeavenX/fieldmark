@@ -185,6 +185,23 @@ try {
     check('shop: buying a Field Jar spends coins and adds a jar', w1.j === w0.j + 1 && w1.c === w0.c - 30, `${JSON.stringify(w0)} → ${JSON.stringify(w1)}`);
     const saved = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('fieldmarks'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result.profiles.demo.coins); }; }));
     check('shop purchase is saved', saved === w1.c);
+    await page.click('#modal [data-act="shop-item"][data-id="gilded"]');
+    await page.waitForSelector('#modal .req-modal');
+    const shopCard = await page.textContent('#modal .req-modal');
+    check('tapping a shop item explains what it is and when to use it', /What it is/.test(shopCard) && /When to use it/.test(shopCard) && /\+15%/.test(shopCard));
+    await page.screenshot({ path: OUT + '09c-shop-item-help.png' });
+    const coinsA = await page.evaluate(() => window.__fm.p.coins);
+    await page.click('#modal [data-act="shop"]');
+    await page.waitForSelector('#modal .shop');
+    await page.click('#modal [data-act="shop-item"][data-id="jar"]');
+    await page.waitForSelector('#modal .req-modal [data-act="buy"]');
+    await page.click('#modal .req-modal [data-act="buy"]');
+    await page.waitForTimeout(250);
+    const coinsB = await page.evaluate(() => window.__fm.p.coins);
+    check('buying from a shop item card works', coinsB === coinsA - 30, `${coinsA} → ${coinsB}`);
+    await page.click('#modal [data-act="coins-info"]');
+    check('the shop info button explains coins', /no real money/i.test(await page.textContent('#modal')));
+    await page.click('#modal [data-act="shop"]');
     await page.click('#modal [data-act="close"]');
     // export / import
     await page.click('#tab-researcher');

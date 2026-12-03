@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buy, sellResidue, SHOP, spendAp, currentAp, apMax, coinsForCapture, coinsForDisperse, dailyRestock, DAILY_COINS } from '../src/game/economy';
+import { buy, sellResidue, shopHelp, SHOP, spendAp, currentAp, apMax, coinsForCapture, coinsForDisperse, dailyRestock, DAILY_COINS } from '../src/game/economy';
 import { newProfile, snapshot, claimKey } from '../src/game/profile';
 import { createBattle } from '../src/game/battle';
 import { resolveBattle } from '../src/game/chapter';
@@ -93,5 +93,19 @@ describe('earning coins', () => {
     s.profiles.demo = p;
     const r = validateSave(JSON.parse(JSON.stringify(s)));
     expect(r.ok && r.save.profiles.demo!.coins).toBe(50);
+  });
+});
+
+describe('shop explanation cards', () => {
+  it('every item (and selling Residue) explains what it is, how it works, when to use it', () => {
+    for (const id of [...SHOP.map((s) => s.id), 'sell'] as const) {
+      const h = shopHelp(id);
+      expect(h.what.length, id).toBeGreaterThan(40);
+      expect(h.use.length, id).toBeGreaterThanOrEqual(3);
+      expect(h.when.length, id).toBeGreaterThan(20);
+      expect(h.tip.length, id).toBeGreaterThan(20);
+    }
+    expect(shopHelp('gilded').what).toContain('+15%');
+    expect(shopHelp('thermos').what).toContain('+3 AP');
   });
 });

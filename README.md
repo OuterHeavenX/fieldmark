@@ -146,6 +146,7 @@ An equipped companion evolves in place. Evolved forms have stronger companion ab
 - You start with 50 coins.
 - Residue can be sold for 5 coins each, but crafting is better value.
 - Jars bought mid-encounter go straight into the encounter.
+- Tap any item (or Sell Residue) for an explanation card: what it is, how it works, when to use it, how many you own, and a Buy button. The ⓘ next to your coins explains how coins work.
 
 **Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
 
