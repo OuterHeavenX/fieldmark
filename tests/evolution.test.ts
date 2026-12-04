@@ -144,7 +144,7 @@ describe('Daily Request help', () => {
       expect(h.go.length, r.kind).toBeGreaterThan(3);
       if (r.kind === 'capture-habitat') expect(h.what.toLowerCase()).toContain(r.habitat!);
     }
-    expect(kinds.size).toBe(7);
+    expect(kinds.size).toBe(10);
   });
 });
 

@@ -7,7 +7,7 @@ import { SPECIES_BY_ID, type Habitat } from '../data/species';
 import type { BattleState } from './battle';
 import type { Profile } from './profile';
 
-export type RequestKind = 'capture' | 'capture-habitat' | 'capture-uncommon' | 'disperse' | 'brace' | 'companion' | 'survey';
+export type RequestKind = 'capture' | 'capture-habitat' | 'capture-uncommon' | 'disperse' | 'brace' | 'companion' | 'survey' | 'quiz' | 'care' | 'expedition';
 export interface Request { kind: RequestKind; target: number; habitat?: Habitat; coins: number; jars: number; text: string }
 export interface RequestsState { day: number; list: Request[]; progress: number[]; done: boolean[]; bonus: boolean }
 
@@ -25,6 +25,9 @@ export function requestsForDay(day: number): Request[] {
     () => ({ kind: 'brace', target: 2, coins: 40, jars: 0, text: 'Brace 2 released charges' }),
     () => ({ kind: 'companion', target: 4, coins: 40, jars: 0, text: 'Use companion abilities 4 times' }),
     () => ({ kind: 'survey', target: 2, coins: 30, jars: 0, text: 'Survey for leads twice' }),
+    () => ({ kind: 'quiz', target: 2, coins: 30, jars: 0, text: 'Answer 2 of Professor Wren’s questions correctly' }),
+    () => ({ kind: 'care', target: 2, coins: 30, jars: 0, text: 'Care for Lingerlings at Dr. Mossby’s clinic twice' }),
+    () => ({ kind: 'expedition', target: 1, coins: 40, jars: 1, text: 'Bring back a Lingerling from an expedition' }),
   ];
   const picks: number[] = [];
   while (picks.length < 3) { const i = Math.floor(rng() * pool.length); if (!picks.includes(i)) picks.push(i); }
@@ -77,6 +80,11 @@ export function trackBattle(p: Profile, b: BattleState, messages: string[]) {
 
 export function trackSurvey(p: Profile, messages: string[]) {
   bump(p, (r) => (r.kind === 'survey' ? 1 : 0), messages);
+}
+
+/** Field Station progress: correct lesson answers, clinic care, finished expeditions. */
+export function trackStation(p: Profile, kind: 'quiz' | 'care' | 'expedition', n: number, messages: string[]) {
+  bump(p, (r) => (r.kind === kind ? n : 0), messages);
 }
 
 export interface RequestHelp { title: string; what: string; how: string[]; tip: string; go: string }
@@ -142,6 +150,27 @@ export function requestHelp(r: Request): RequestHelp {
         what: `Survey ${r.target} times today. Surveying means standing still and listening for a new lead — no walking needed.`,
         how: ['Open Explore and scroll the signal list to the Survey here button.', 'Tap it: a new signal appears near you.', 'Survey recharges after about a minute and a half (faster with more Perception).'],
         tip: 'Surveys are free (no AP) — a great way to finish this one while waiting for AP to refill.',
+      };
+    case 'quiz':
+      return {
+        title: r.text, go: 'Visit Professor Wren',
+        what: `Professor Wren asks three questions every day about types, habitats and Lingerlings. Get ${r.target} right today.`,
+        how: ['Open the Station tab and tap Professor Wren.', 'Read each question and tap the answer you think is right.', 'Wrong answers still teach you something — Wren explains every answer.'],
+        tip: 'Check the type chart in the Lessons section first: it shows which types beat which.',
+      };
+    case 'care':
+      return {
+        title: r.text, go: 'Visit Dr. Mossby',
+        what: `Look after your Lingerlings at the clinic ${r.target} times today. Free checkups and treats both count.`,
+        how: ['Open the Station tab and tap Dr. Mossby.', 'Pick a Lingerling and tap Checkup (3 free per day), or give it a treat.', 'Each one raises Bond. Close and Best-friend Lingerlings give bigger team boosts.'],
+        tip: 'Checkups are free — use all three every day on your companions.',
+      };
+    case 'expedition':
+      return {
+        title: r.text, go: 'Visit Ranger Juno',
+        what: 'Send a Lingerling on an expedition with Ranger Juno and claim it when it comes home.',
+        how: ['Open the Station tab and tap Ranger Juno.', 'Pick a place and a Lingerling that is not equipped as a companion.', 'Come back when the timer ends and tap Claim. The Sunflower Meadow takes only 30 minutes.'],
+        tip: 'Send a Lingerling whose type matches the place for ×1.5 coins and a better chance to bring back a new friend.',
       };
   }
 }

@@ -2,7 +2,7 @@
  * Team boosts: every equipped companion gives a passive stat bonus based on its habitat.
  *   Urban → +Power · Transit → +Perception · Green → +Resolve · Water → +max Focus
  * Strength: Common/Uncommon 1 · Rare or Evolved 2 · Ultra Rare / Legendary / boss 3
- * Mastered research (5+ captures) adds +1. Two companions of the same habitat add a +1 pair bonus.
+ * Mastered research (5+ captures) adds +1. Bond: Close (50+) +1, Best friends (100) +2. Two companions of the same habitat add a +1 pair bonus.
  */
 import { SPECIES_BY_ID, type Habitat } from '../data/species';
 import type { GuideEntry } from './profile';
@@ -22,7 +22,7 @@ export function boostStrength(id: string): number {
   return 1;
 }
 
-export function companionBoost(id: string, guide: Record<string, GuideEntry>): CompanionBoost | null {
+export function companionBoost(id: string, guide: Record<string, GuideEntry>, bond?: Record<string, number>): CompanionBoost | null {
   const sp = SPECIES_BY_ID[id];
   if (!sp || sp.habitat === 'neutral') return null;
   const stat = HABITAT_BOOST[sp.habitat];
@@ -30,13 +30,15 @@ export function companionBoost(id: string, guide: Record<string, GuideEntry>): C
   const parts = [`${sp.evolvedFrom ? 'Evolved' : ['', 'Common', 'Uncommon', 'Rare', 'Chapter', 'Ultra Rare', 'Legendary'][sp.tier]} +${base}`];
   let amount = base;
   if ((guide[id]?.captures ?? 0) >= 5) { amount += 1; parts.push('Mastered +1'); }
+  const bd = bond?.[id] ?? 0;
+  if (bd >= 100) { amount += 2; parts.push('Best friends +2'); } else if (bd >= 50) { amount += 1; parts.push('Close bond +1'); }
   return { id, stat, amount, parts };
 }
 
-export function teamBonus(companions: string[], guide: Record<string, GuideEntry>): TeamBonus {
+export function teamBonus(companions: string[], guide: Record<string, GuideEntry>, bond?: Record<string, number>): TeamBonus {
   const t: TeamBonus = { power: 0, perception: 0, resolve: 0, focus: 0, boosts: [], pair: null };
   for (const id of companions.slice(0, 2)) {
-    const b = companionBoost(id, guide);
+    const b = companionBoost(id, guide, bond);
     if (!b) continue;
     t.boosts.push(b);
     t[b.stat] += b.amount;

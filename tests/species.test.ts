@@ -8,11 +8,11 @@ import { BASE_POOL } from '../src/shared/basePool';
 import { playBattle } from './sim';
 
 describe('Lingerling roster', () => {
-  it('has 53 species with unique ids, art and distinct companion abilities', () => {
-    expect(SPECIES).toHaveLength(53);
-    expect(new Set(SPECIES.map((s) => s.id)).size).toBe(53);
+  it('has 80 species with unique ids, art and distinct companion abilities', () => {
+    expect(SPECIES).toHaveLength(80);
+    expect(new Set(SPECIES.map((s) => s.id)).size).toBe(80);
     for (const s of SPECIES) expect(ART_IDS, s.id).toContain(s.id);
-    expect(new Set(SPECIES.map((s) => s.companion.id)).size).toBe(53);
+    expect(new Set(SPECIES.map((s) => s.companion.id)).size).toBe(80);
     expect(SPECIES.filter((s) => s.tier === 1).length).toBeGreaterThanOrEqual(14);
     expect(SPECIES.filter((s) => s.tier === 3 && !s.evolvedFrom).length).toBeGreaterThanOrEqual(7);
     expect(SPECIES.filter((s) => s.tier === 5).length).toBe(6);

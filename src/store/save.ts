@@ -42,6 +42,11 @@ function validProfile(p: any, mode: Mode): string | null {
   if (!Array.isArray(p.surveys)) return 'bad surveys';
   for (const k of ['ap', 'jars', 'gilded', 'residue', 'coins'] as const) if (p[k] !== undefined && !isNum(p[k], 0, 999999)) return 'bad ' + k;
   if (p.battle !== null && !isValidBattle(p.battle)) return 'bad battle state';
+  if (p.bond !== undefined && (typeof p.bond !== 'object' || !Object.entries<any>(p.bond).every(([k, v]) => SPECIES_BY_ID[k] && isNum(v, 0, 100)))) return 'bad bond';
+  if (p.station !== undefined) {
+    const ex = p.station?.expeditions;
+    if (ex !== undefined && (!Array.isArray(ex) || ex.length > 3 || !ex.every((e: any) => e && SPECIES_BY_ID[e.id] && ['meadow', 'quarry', 'harbor', 'hills'].includes(e.dest) && isNum(e.start) && isNum(e.end) && isNum(e.seed)))) return 'bad expeditions';
+  }
   // Privacy guard: refuse anything that looks like raw coordinates.
   const text = JSON.stringify(p);
   if (/"(lat|lon|latitude|longitude|cellKey)"\s*:/.test(text)) return 'save contains location fields';
@@ -82,6 +87,10 @@ function migrate(s: SaveFile): SaveFile {
     p.lastThermosDay ??= -1;
     if (p.battle && typeof p.battle.jars !== 'number') { p.battle.jars = p.jars; p.battle.gilded = p.gilded; }
     p.demoPos ??= { x: 0, y: 0 };
+    // v1.4 Field Station
+    p.bond ??= {};
+    p.station ??= { expeditions: [] };
+    p.station.expeditions ??= [];
   }
   return { ...s, schema: SCHEMA };
 }

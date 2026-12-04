@@ -1,4 +1,5 @@
 import type { Phase } from '../shared/basePool';
+import type { ElemType } from './types';
 
 export type Habitat = 'urban' | 'water' | 'green' | 'transit' | 'neutral';
 
@@ -48,6 +49,8 @@ export interface Species {
   id: string;
   name: string;
   habitat: Habitat;
+  /** Elemental type (see types.ts). */
+  type: ElemType;
   /** 1 Common · 2 Uncommon · 3 Rare · 4 Chapter boss · 5 Ultra Rare · 6 Legendary */
   tier: 1 | 2 | 3 | 4 | 5 | 6;
   /** Rare and rarer Lingerlings slip away after this many turns. */
@@ -72,7 +75,7 @@ const S = (kind: IntentKind, power: number, label: string): Intent => ({ kind, p
 
 export const SPECIES: Species[] = [
   {
-    id: 'porchlight-moth', name: 'Porchlight Moth', habitat: 'urban', tier: 1,
+    id: 'porchlight-moth', name: 'Porchlight Moth', habitat: 'urban', type: 'glow', tier: 1,
     blurb: 'A folded paper moth with a warm filament in its chest. It circles whatever light was left on for someone.',
     timeClue: 'Most active at dusk and into the night.',
     behavior: 'Flutters in small strikes, then gathers its glow. Gentle — a good first study.',
@@ -83,7 +86,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'lampwright-moth', copies: 4, level: 5, residue: 12, coins: 150, phases: ['dusk', 'night'] },
   },
   {
-    id: 'crosswalk-choir', name: 'Crosswalk Choir', habitat: 'urban', tier: 1,
+    id: 'crosswalk-choir', name: 'Crosswalk Choir', habitat: 'urban', type: 'spark', tier: 1,
     blurb: 'A cluster of little walk signals that flash in rhythm. Somewhere, one is always a half-beat off.',
     timeClue: 'Busiest in daylight, near any crossing.',
     behavior: 'Counts down, then releases a bright chord. Brace on the downbeat.',
@@ -94,7 +97,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'boulevard-choir', copies: 4, level: 6, residue: 12, coins: 180 },
   },
   {
-    id: 'rainprint', name: 'Rainprint', habitat: 'water', tier: 2,
+    id: 'rainprint', name: 'Rainprint', habitat: 'water', type: 'tide', tier: 2,
     blurb: 'A puddle dragon whose body shines like an oil slick. It sleeps in any dip that remembers rain.',
     timeClue: 'Near water, any hour. Stronger after dark.',
     behavior: 'Draws your Focus into its ripples, then splashes. Keep Focus in reserve.',
@@ -104,7 +107,7 @@ export const SPECIES: Species[] = [
     colors: ['#6a7fd6', '#c8f2ff'],
   },
   {
-    id: 'railknell', name: 'Railknell', habitat: 'transit', tier: 2,
+    id: 'railknell', name: 'Railknell', habitat: 'transit', type: 'steel', tier: 2,
     blurb: 'A brass tuning fork that runs on spindly legs. You feel it in your teeth before you hear it.',
     timeClue: 'Along rails and platforms. Hums louder at rush hour.',
     behavior: 'Charges a long ring. If it finishes, the toll lands hard — Brace it and it rings itself out.',
@@ -114,7 +117,7 @@ export const SPECIES: Species[] = [
     colors: ['#c99a3b', '#fff0c0'],
   },
   {
-    id: 'rootscript', name: 'Rootscript', habitat: 'green', tier: 1,
+    id: 'rootscript', name: 'Rootscript', habitat: 'green', type: 'leaf', tier: 1,
     blurb: 'A piece of bark whose rings move like handwriting. Researchers argue about what it is writing.',
     timeClue: 'Parks and tree lines, mostly by day.',
     behavior: 'Slow and steady; heals itself with long sentences.',
@@ -124,7 +127,7 @@ export const SPECIES: Species[] = [
     colors: ['#7aa05a', '#e5f3c8'],
   },
   {
-    id: 'windowwake', name: 'Windowwake', habitat: 'urban', tier: 3, escapeAfter: 14,
+    id: 'windowwake', name: 'Windowwake', habitat: 'urban', type: 'shade', tier: 3, escapeAfter: 14,
     blurb: 'A fox-shaped reflection with an empty outline. It is only ever in the glass, never in the street.',
     timeClue: 'Urban, after dark.',
     rareClue: 'After dark, watch shop windows. A reflection that moves a beat too late.',
@@ -135,7 +138,7 @@ export const SPECIES: Species[] = [
     colors: ['#9db4d9', '#f0f6ff'],
   },
   {
-    id: 'curbsprout', name: 'Curbsprout', habitat: 'green', tier: 1,
+    id: 'curbsprout', name: 'Curbsprout', habitat: 'green', type: 'leaf', tier: 1,
     blurb: 'A dandelion with a lion’s mane that grows from sidewalk cracks. It roars at pigeons.',
     timeClue: 'Sunny cracks and verges, daytime.',
     behavior: 'Puffs seeds and regrows. Steady Probes keep it in range.',
@@ -146,7 +149,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'pavement-lion', copies: 4, level: 5, residue: 10, coins: 150, phases: ['dawn', 'day'] },
   },
   {
-    id: 'turnstile-hare', name: 'Turnstile Hare', habitat: 'transit', tier: 1,
+    id: 'turnstile-hare', name: 'Turnstile Hare', habitat: 'transit', type: 'steel', tier: 1,
     blurb: 'A hare built from turnstile arms. It counts everyone through and never loses track.',
     timeClue: 'Stations and stops, busy hours.',
     behavior: 'Quick jabs in threes. Predictable once you count along.',
@@ -157,7 +160,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'gatekeeper-hare', copies: 4, level: 5, residue: 10, coins: 150 },
   },
   {
-    id: 'fogloom', name: 'Fogloom', habitat: 'water', tier: 3, escapeAfter: 14,
+    id: 'fogloom', name: 'Fogloom', habitat: 'water', type: 'frost', tier: 3, escapeAfter: 14,
     blurb: 'A lamp-lit heron made of mist. Three short chimes mean it is close.',
     timeClue: 'Near water, after dark.',
     rareClue: 'Near water after dark. Listen for three short chimes.',
@@ -168,7 +171,7 @@ export const SPECIES: Species[] = [
     colors: ['#8fa4a8', '#eefcff'],
   },
   {
-    id: 'hedgewhistle', name: 'Hedgewhistle', habitat: 'green', tier: 2,
+    id: 'hedgewhistle', name: 'Hedgewhistle', habitat: 'green', type: 'gale', tier: 2,
     blurb: 'A sparrow woven from privet leaves. Its whistle sounds like a kettle three houses away.',
     timeClue: 'Hedges and gardens, best at dawn.',
     behavior: 'Darts out of reach, whistles to recover. Attune calms it.',
@@ -178,7 +181,7 @@ export const SPECIES: Species[] = [
     colors: ['#4f8a57', '#dcf7d8'],
   },
   {
-    id: 'static-lark', name: 'Static Lark', habitat: 'transit', tier: 2,
+    id: 'static-lark', name: 'Static Lark', habitat: 'transit', type: 'spark', tier: 2,
     blurb: 'A lark of tangled overhead wire. Its song crackles in your headphones.',
     timeClue: 'Under wires, rails and tram lines.',
     behavior: 'Crackles your Focus away and zaps. Brace to keep Focus flowing.',
@@ -188,7 +191,7 @@ export const SPECIES: Species[] = [
     colors: ['#8a6fd1', '#efe8ff'],
   },
   {
-    id: 'midnight-terminus', name: 'Midnight Terminus', habitat: 'transit', tier: 4,
+    id: 'midnight-terminus', name: 'Midnight Terminus', habitat: 'transit', type: 'shade', tier: 4,
     blurb: 'A long serpent of lit train windows that arrives where the last train used to stop. Every window shows a different night.',
     timeClue: 'It comes when the chapter calls it.',
     rareClue: 'The last departure. Answer it once you can read a charge, keep your Focus, and trust your companions.',
@@ -203,7 +206,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Wave 2 (Lingerlings 13–24)
   {
-    id: 'neonewt', name: 'Neonewt', habitat: 'urban', tier: 2,
+    id: 'neonewt', name: 'Neonewt', habitat: 'urban', type: 'spark', tier: 2,
     blurb: 'A newt bent from buzzing neon tube. It spells half a word, then forgets which one.',
     timeClue: 'Shopfronts and late diners, after dark.',
     behavior: 'Flickers its sign on and off, then zaps. Probe while it is lit.',
@@ -213,7 +216,7 @@ export const SPECIES: Species[] = [
     colors: ['#ff4fa3', '#ffe0f0'],
   },
   {
-    id: 'parcelpine', name: 'Parcelpine', habitat: 'urban', tier: 1,
+    id: 'parcelpine', name: 'Parcelpine', habitat: 'urban', type: 'terra', tier: 1,
     blurb: 'A cardboard porcupine bristling with packing-tape quills. It was delivered to the wrong address and stayed.',
     timeClue: 'Doorsteps and lobbies, daytime.',
     behavior: 'Curls up to refill, then rolls into you. Slow and readable.',
@@ -223,7 +226,7 @@ export const SPECIES: Species[] = [
     colors: ['#c79a5b', '#f7e3c2'],
   },
   {
-    id: 'plugpup', name: 'Plugpup', habitat: 'urban', tier: 1,
+    id: 'plugpup', name: 'Plugpup', habitat: 'urban', type: 'tide', tier: 1,
     blurb: 'A fire-hydrant puppy with a bolt for a nose. On hot days it sprays everyone who passes.',
     timeClue: 'Curbs and corners, warm afternoons.',
     behavior: 'Yaps, sprays, wags. Its sprays drain a little Focus.',
@@ -234,7 +237,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'hydrant-hound', copies: 4, level: 6, residue: 12, coins: 180 },
   },
   {
-    id: 'coinkoi', name: 'Coinkoi', habitat: 'water', tier: 2,
+    id: 'coinkoi', name: 'Coinkoi', habitat: 'water', type: 'tide', tier: 2,
     blurb: 'A koi scaled with wishing-well coins. Every coin is a wish someone forgot they made.',
     timeClue: 'Fountains and ponds, any hour.',
     behavior: 'Glints to blind you, then splashes. Refills from the wishes around it.',
@@ -244,7 +247,7 @@ export const SPECIES: Species[] = [
     colors: ['#e9a63a', '#fff4cf'],
   },
   {
-    id: 'skimmerling', name: 'Skimmerling', habitat: 'water', tier: 1,
+    id: 'skimmerling', name: 'Skimmerling', habitat: 'water', type: 'tide', tier: 1,
     blurb: 'A water strider built from skipping stones. It counts its own bounces under its breath.',
     timeClue: 'Calm water and puddles, mornings.',
     behavior: 'Skips out of reach, then darts back. Probe between the skips.',
@@ -255,7 +258,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'stonestride', copies: 4, level: 6, residue: 12, coins: 180, phases: ['dawn', 'day'] },
   },
   {
-    id: 'runnel-otter', name: 'Runnel Otter', habitat: 'water', tier: 2,
+    id: 'runnel-otter', name: 'Runnel Otter', habitat: 'water', type: 'tide', tier: 2,
     blurb: 'An otter that lives in storm drains and gutters, polishing bottle caps it finds there.',
     timeClue: 'Drains and channels, best after dark.',
     behavior: 'Tumbles in, drags your Focus under, then charges a big splash. Brace the splash.',
@@ -265,7 +268,7 @@ export const SPECIES: Species[] = [
     colors: ['#5f7f9e', '#d8eaf7'],
   },
   {
-    id: 'mossquito', name: 'Mossquito', habitat: 'green', tier: 1,
+    id: 'mossquito', name: 'Mossquito', habitat: 'green', type: 'leaf', tier: 1,
     blurb: 'A mosquito of soft moss with a dandelion-fluff proboscis. It only drinks morning dew.',
     timeClue: 'Shady lawns and damp walls, dawn and dusk.',
     behavior: 'Sips your Focus, then hovers out of reach.',
@@ -276,7 +279,7 @@ export const SPECIES: Species[] = [
     evolution: { to: 'mossdrake', copies: 4, level: 7, residue: 14, coins: 220, phases: ['dawn', 'dusk'] },
   },
   {
-    id: 'thimbleknight', name: 'Thimbleknight', habitat: 'green', tier: 2,
+    id: 'thimbleknight', name: 'Thimbleknight', habitat: 'green', type: 'steel', tier: 2,
     blurb: 'An acorn-cap knight with a thimble helm and a pine-needle lance. It guards one particular flowerbed.',
     timeClue: 'Gardens and allotments, by day.',
     behavior: 'Raises its acorn shield, then charges with its lance. Brace the charge.',
@@ -286,7 +289,7 @@ export const SPECIES: Species[] = [
     colors: ['#a0703c', '#f3e0c0'],
   },
   {
-    id: 'sprinklershrew', name: 'Sprinklershrew', habitat: 'green', tier: 1,
+    id: 'sprinklershrew', name: 'Sprinklershrew', habitat: 'green', type: 'tide', tier: 1,
     blurb: 'A shrew with a lawn sprinkler for a tail. It spins when it is happy, which is always.',
     timeClue: 'Lawns and parks, early morning.',
     behavior: 'Spins and spritzes in quick bursts.',
@@ -296,7 +299,7 @@ export const SPECIES: Species[] = [
     colors: ['#4aa6a0', '#d9f6f2'],
   },
   {
-    id: 'ticketbat', name: 'Ticketbat', habitat: 'transit', tier: 2,
+    id: 'ticketbat', name: 'Ticketbat', habitat: 'transit', type: 'gale', tier: 2,
     blurb: 'A bat folded from an old paper ticket, still punched for a stop that no longer exists.',
     timeClue: 'Station roofs and underpasses, at night.',
     behavior: 'Swoops, punches holes in your Focus, and hides in the rafters.',
@@ -306,7 +309,7 @@ export const SPECIES: Species[] = [
     colors: ['#d8c8a0', '#fffaf0'],
   },
   {
-    id: 'shelterback', name: 'Shelterback', habitat: 'transit', tier: 2,
+    id: 'shelterback', name: 'Shelterback', habitat: 'transit', type: 'stone', tier: 2,
     blurb: 'A tortoise wearing a bus shelter as a shell, timetable and all. It is always running late.',
     timeClue: 'Bus stops and tram stops, all day.',
     behavior: 'Slow, sturdy, and hard to move. Refills often; Attune to wear it down.',
@@ -316,7 +319,7 @@ export const SPECIES: Species[] = [
     colors: ['#5c8fb3', '#e3f0f8'],
   },
   {
-    id: 'gapgecko', name: 'Gapgecko', habitat: 'transit', tier: 1,
+    id: 'gapgecko', name: 'Gapgecko', habitat: 'transit', type: 'terra', tier: 1,
     blurb: 'A gecko that clings to platform edges, minding the gap so you do not have to.',
     timeClue: 'Platform edges, rush hour.',
     behavior: 'Darts in, clings, and darts in again. Quick but light.',
@@ -328,7 +331,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Rare & Mythic (25–30)
   {
-    id: 'bloomwraith', name: 'Bloomwraith', habitat: 'green', tier: 3, escapeAfter: 14,
+    id: 'bloomwraith', name: 'Bloomwraith', habitat: 'green', type: 'shade', tier: 3, escapeAfter: 14,
     blurb: 'A ghostly bouquet left on a park bench, still wrapped in yesterday’s newspaper. It drifts after whoever is walking alone.',
     timeClue: 'Parks at dusk and after dark.',
     rareClue: 'Parks at dusk. A scent of flowers where none are growing.',
@@ -339,7 +342,7 @@ export const SPECIES: Species[] = [
     colors: ['#c79bd8', '#fbeefe'],
   },
   {
-    id: 'semaphore-stag', name: 'Semaphore Stag', habitat: 'transit', tier: 3, escapeAfter: 14,
+    id: 'semaphore-stag', name: 'Semaphore Stag', habitat: 'transit', type: 'steel', tier: 3, escapeAfter: 14,
     blurb: 'A stag whose antlers are railway signal arms. It changes them from stop to go when nobody is looking.',
     timeClue: 'Along rails at dawn.',
     rareClue: 'Along rails at dawn. Watch for a red light that blinks back.',
@@ -350,7 +353,7 @@ export const SPECIES: Species[] = [
     colors: ['#b5523b', '#ffe7d6'],
   },
   {
-    id: 'marquee-kirin', name: 'Marquee Kirin', habitat: 'urban', tier: 5, escapeAfter: 12,
+    id: 'marquee-kirin', name: 'Marquee Kirin', habitat: 'urban', type: 'glow', tier: 5, escapeAfter: 12,
     blurb: 'A kirin made of theater marquee bulbs, its mane spelling a show that closed decades ago. Every light on the street dims when it passes.',
     timeClue: 'The busiest streets, late at night.',
     rareClue: 'Busy streets near midnight. Every light flickers at once, then one stays lit.',
@@ -361,7 +364,7 @@ export const SPECIES: Species[] = [
     colors: ['#e0b23c', '#fff6d2'],
   },
   {
-    id: 'moonwell-whale', name: 'Moonwell Whale', habitat: 'water', tier: 5, escapeAfter: 12,
+    id: 'moonwell-whale', name: 'Moonwell Whale', habitat: 'water', type: 'tide', tier: 5, escapeAfter: 12,
     blurb: 'A small whale of moonlight that surfaces in fountains and ponds. Its song makes ripples where there is no wind.',
     timeClue: 'Still water, deep in the night.',
     rareClue: 'Still water after midnight. Ripples that move against the wind.',
@@ -372,7 +375,7 @@ export const SPECIES: Species[] = [
     colors: ['#4f6fb8', '#e4ecff'],
   },
   {
-    id: 'hollowheart', name: 'Hollowheart', habitat: 'green', tier: 5, escapeAfter: 12,
+    id: 'hollowheart', name: 'Hollowheart', habitat: 'green', type: 'leaf', tier: 5, escapeAfter: 12,
     blurb: 'An owl grown from a hollow oak, centuries old, with a heartbeat of falling acorns. It remembers every footpath that ever crossed the park.',
     timeClue: 'Deep in parks, at dawn.',
     rareClue: 'The oldest tree in the park, at first light. You can hear it breathing.',
@@ -383,7 +386,7 @@ export const SPECIES: Species[] = [
     colors: ['#7d5a36', '#e8f0c8'],
   },
   {
-    id: 'junction-phoenix', name: 'Junction Phoenix', habitat: 'transit', tier: 5, escapeAfter: 12,
+    id: 'junction-phoenix', name: 'Junction Phoenix', habitat: 'transit', type: 'ember', tier: 5, escapeAfter: 12,
     blurb: 'A phoenix of sparks thrown from overhead wires where rail lines cross. The sparks fly upward and never fall.',
     timeClue: 'Rail junctions, after dark.',
     rareClue: 'Where rails cross, after dark. Sparks that fly upward and never fall.',
@@ -395,7 +398,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Wave 3: commons (31–36)
   {
-    id: 'postling', name: 'Postling', habitat: 'urban', tier: 1,
+    id: 'postling', name: 'Postling', habitat: 'urban', type: 'gale', tier: 1,
     blurb: 'A pigeon folded from lost envelopes. It delivers nothing, but it is very proud of it.',
     timeClue: 'Plazas, ledges and mailboxes, daytime.',
     behavior: 'Pecks and flaps in short bursts. A friendly first catch.',
@@ -405,7 +408,7 @@ export const SPECIES: Species[] = [
     colors: ['#c9c2b4', '#f6f1e6'],
   },
   {
-    id: 'flyerling', name: 'Flyerling', habitat: 'urban', tier: 1,
+    id: 'flyerling', name: 'Flyerling', habitat: 'urban', type: 'gale', tier: 1,
     blurb: 'A lost-cat poster that learned to fly. It flutters from lamppost to lamppost, still looking.',
     timeClue: 'Lampposts and noticeboards, windy hours.',
     behavior: 'Blows out of reach, then papercuts. Probe when it settles.',
@@ -415,7 +418,7 @@ export const SPECIES: Species[] = [
     colors: ['#f0e48a', '#fffbe0'],
   },
   {
-    id: 'bottlecrab', name: 'Bottlecrab', habitat: 'water', tier: 1,
+    id: 'bottlecrab', name: 'Bottlecrab', habitat: 'water', type: 'tide', tier: 1,
     blurb: 'A hermit crab living in a washed-up glass bottle. There is a message inside it will not let you read.',
     timeClue: 'Shorelines, fountains and drains, any hour.',
     behavior: 'Pinches, then hides in its bottle to recover.',
@@ -425,7 +428,7 @@ export const SPECIES: Species[] = [
     colors: ['#e07a4f', '#d6f3ec'],
   },
   {
-    id: 'padtoad', name: 'Padtoad', habitat: 'water', tier: 1,
+    id: 'padtoad', name: 'Padtoad', habitat: 'water', type: 'tide', tier: 1,
     blurb: 'A toad wearing a lily pad like an umbrella. It croaks the same note as the nearest car alarm.',
     timeClue: 'Ponds and puddles, evenings.',
     behavior: 'Croaks your Focus away, then hops in.',
@@ -435,7 +438,7 @@ export const SPECIES: Species[] = [
     colors: ['#6aa84f', '#d8f0c8'],
   },
   {
-    id: 'pinecub', name: 'Pinecub', habitat: 'green', tier: 1,
+    id: 'pinecub', name: 'Pinecub', habitat: 'green', type: 'leaf', tier: 1,
     blurb: 'A bear cub made of a pine cone, all scales and sap. It rolls downhill whenever it is excited.',
     timeClue: 'Under evergreens, daytime.',
     behavior: 'Rolls in, curls up to refill, rolls again.',
@@ -445,7 +448,7 @@ export const SPECIES: Species[] = [
     colors: ['#9b6a3c', '#f0dcc0'],
   },
   {
-    id: 'bollardsnail', name: 'Bollardsnail', habitat: 'transit', tier: 1,
+    id: 'bollardsnail', name: 'Bollardsnail', habitat: 'transit', type: 'stone', tier: 1,
     blurb: 'A snail whose shell is a striped traffic bollard. It is never in a hurry and never in the way, somehow.',
     timeClue: 'Bus lanes and crossings, all day.',
     behavior: 'Slow and sturdy. Retreats into its shell often.',
@@ -456,7 +459,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Wave 3: rares (37–39)
   {
-    id: 'muralynx', name: 'Muralynx', habitat: 'urban', tier: 3, escapeAfter: 14,
+    id: 'muralynx', name: 'Muralynx', habitat: 'urban', type: 'glow', tier: 3, escapeAfter: 14,
     blurb: 'A lynx that peeled itself off a painted wall. It leaves wet paint pawprints that dry into flowers.',
     timeClue: 'Murals and alleys, at dusk.',
     rareClue: 'Painted walls at dusk. A pawprint in fresh paint where no one has walked.',
@@ -467,7 +470,7 @@ export const SPECIES: Species[] = [
     colors: ['#3fa7a0', '#ffe2b8'],
   },
   {
-    id: 'wakeray', name: 'Wakeray', habitat: 'water', tier: 3, escapeAfter: 14,
+    id: 'wakeray', name: 'Wakeray', habitat: 'water', type: 'tide', tier: 3, escapeAfter: 14,
     blurb: 'A manta ray made from the white wake of a ferry. It glides in loops long after the boat has gone.',
     timeClue: 'Rivers, harbors and lakes, daytime.',
     rareClue: 'Open water by day. A ferry wake that keeps going after the ferry stops.',
@@ -478,7 +481,7 @@ export const SPECIES: Species[] = [
     colors: ['#3d6e9a', '#f2fbff'],
   },
   {
-    id: 'escalapillar', name: 'Escalapillar', habitat: 'transit', tier: 3, escapeAfter: 14,
+    id: 'escalapillar', name: 'Escalapillar', habitat: 'transit', type: 'steel', tier: 3, escapeAfter: 14,
     blurb: 'A caterpillar made of escalator steps that rolls forever upward. Riding it takes you nowhere, pleasantly.',
     timeClue: 'Stations, at night.',
     rareClue: 'A station after hours. An escalator still moving with nobody on it.',
@@ -490,7 +493,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Wave 3: ultra rares (40–41)
   {
-    id: 'stargazer-fawn', name: 'Stargazer Fawn', habitat: 'green', tier: 5, escapeAfter: 12,
+    id: 'stargazer-fawn', name: 'Stargazer Fawn', habitat: 'green', type: 'glow', tier: 5, escapeAfter: 12,
     blurb: 'A fawn whose spots are constellations, and they move with the real sky. It only grazes where the city lights are dim.',
     timeClue: 'Dark parks, late at night.',
     rareClue: 'The darkest corner of a park after midnight. The stars on the grass are not reflections.',
@@ -501,7 +504,7 @@ export const SPECIES: Species[] = [
     colors: ['#3a3f7a', '#fff6c8'],
   },
   {
-    id: 'rooftop-griffin', name: 'Rooftop Griffin', habitat: 'urban', tier: 5, escapeAfter: 12,
+    id: 'rooftop-griffin', name: 'Rooftop Griffin', habitat: 'urban', type: 'gale', tier: 5, escapeAfter: 12,
     blurb: 'A griffin assembled from chimney pots, TV aerials and weathervanes. It nests on the tallest roof in the neighborhood and guards it fiercely.',
     timeClue: 'High rooftops, at dawn.',
     rareClue: 'At dawn, look at the highest roof. One weathervane is pointing against the wind.',
@@ -513,7 +516,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Legendaries (42–45)
   {
-    id: 'neonarch', name: 'Neonarch', habitat: 'urban', tier: 6, escapeAfter: 10,
+    id: 'neonarch', name: 'Neonarch', habitat: 'urban', type: 'spark', tier: 6, escapeAfter: 10,
     blurb: 'A crowned dragon of a thousand neon signs. When it wakes, every storefront in the city flickers in its colors.',
     timeClue: 'City streets, late on Friday and Saturday nights.',
     rareClue: 'Friday or Saturday, close to midnight. Every sign on the street flickers in the same color.',
@@ -524,7 +527,7 @@ export const SPECIES: Species[] = [
     colors: ['#ff3d9a', '#7af7ff'],
   },
   {
-    id: 'beaconback', name: 'Beaconback', habitat: 'water', tier: 6, escapeAfter: 10,
+    id: 'beaconback', name: 'Beaconback', habitat: 'water', type: 'tide', tier: 6, escapeAfter: 10,
     blurb: 'A vast turtle carrying a tiny island and a working lighthouse on its shell. It surfaces only by the light of the full moon.',
     timeClue: 'Near water, on full-moon nights.',
     rareClue: 'Full moon, near water. A lighthouse beam where there is no lighthouse.',
@@ -535,7 +538,7 @@ export const SPECIES: Species[] = [
     colors: ['#4c8a7a', '#fff2a8'],
   },
   {
-    id: 'sylvastag', name: 'Sylvastag', habitat: 'green', tier: 6, escapeAfter: 10,
+    id: 'sylvastag', name: 'Sylvastag', habitat: 'green', type: 'leaf', tier: 6, escapeAfter: 10,
     blurb: 'A great stag of roots and blossom whose antlers are a whole canopy. Birds nest in them and sing it awake on weekend mornings.',
     timeClue: 'Parks, at dawn on weekends.',
     rareClue: 'Saturday or Sunday at first light. Every bird in the park sings at once, then stops.',
@@ -546,7 +549,7 @@ export const SPECIES: Species[] = [
     colors: ['#5f8f3e', '#ffd6e6'],
   },
   {
-    id: 'meridian', name: 'Meridian', habitat: 'transit', tier: 6, escapeAfter: 10,
+    id: 'meridian', name: 'Meridian', habitat: 'transit', type: 'glow', tier: 6, escapeAfter: 10,
     blurb: 'A comet-bird that circles the city exactly on schedule. Its tail is made of every timetable that was ever on time.',
     timeClue: 'Rail lines, at dusk on new-moon evenings.',
     rareClue: 'A moonless evening by the rails. A light crosses the sky right on the minute.',
@@ -558,7 +561,7 @@ export const SPECIES: Species[] = [
   },
   // ---------------------------------------------------------------- Evolved forms (46–53): only by evolution
   {
-    id: 'lampwright-moth', name: 'Lampwright Moth', habitat: 'urban', tier: 3, evolvedFrom: 'porchlight-moth',
+    id: 'lampwright-moth', name: 'Lampwright Moth', habitat: 'urban', type: 'glow', tier: 3, evolvedFrom: 'porchlight-moth',
     blurb: 'A Porchlight Moth that has learned to light other lamps. Streetlights hum when it passes.',
     timeClue: 'Evolves from Porchlight Moth at dusk or night.',
     behavior: 'Bright and patient.',
@@ -568,7 +571,7 @@ export const SPECIES: Species[] = [
     colors: ['#ffb02e', '#fff6d6'],
   },
   {
-    id: 'boulevard-choir', name: 'Boulevard Choir', habitat: 'urban', tier: 3, evolvedFrom: 'crosswalk-choir',
+    id: 'boulevard-choir', name: 'Boulevard Choir', habitat: 'urban', type: 'spark', tier: 3, evolvedFrom: 'crosswalk-choir',
     blurb: 'A whole avenue of walk signals singing in harmony. Traffic flows perfectly around it.',
     timeClue: 'Evolves from Crosswalk Choir.',
     behavior: 'A tight rhythm.',
@@ -578,7 +581,7 @@ export const SPECIES: Species[] = [
     colors: ['#2fb38f', '#e9fff8'],
   },
   {
-    id: 'pavement-lion', name: 'Pavement Lion', habitat: 'green', tier: 3, evolvedFrom: 'curbsprout',
+    id: 'pavement-lion', name: 'Pavement Lion', habitat: 'green', type: 'leaf', tier: 3, evolvedFrom: 'curbsprout',
     blurb: 'A Curbsprout grown into a full dandelion lion, mane bursting with seeds. It patrols the cracks of a whole block.',
     timeClue: 'Evolves from Curbsprout by day.',
     behavior: 'Proud and sunny.',
@@ -588,7 +591,7 @@ export const SPECIES: Species[] = [
     colors: ['#f2b51f', '#fff4c2'],
   },
   {
-    id: 'gatekeeper-hare', name: 'Gatekeeper Hare', habitat: 'transit', tier: 3, evolvedFrom: 'turnstile-hare',
+    id: 'gatekeeper-hare', name: 'Gatekeeper Hare', habitat: 'transit', type: 'steel', tier: 3, evolvedFrom: 'turnstile-hare',
     blurb: 'A Turnstile Hare promoted to station master, with a peaked cap and a whistle. Nobody passes without a ticket.',
     timeClue: 'Evolves from Turnstile Hare.',
     behavior: 'Counts in fours now.',
@@ -598,7 +601,7 @@ export const SPECIES: Species[] = [
     colors: ['#c4472b', '#ffe4d9'],
   },
   {
-    id: 'hydrant-hound', name: 'Hydrant Hound', habitat: 'urban', tier: 3, evolvedFrom: 'plugpup',
+    id: 'hydrant-hound', name: 'Hydrant Hound', habitat: 'urban', type: 'tide', tier: 3, evolvedFrom: 'plugpup',
     blurb: 'A Plugpup grown into a loyal hound with a brass collar. On hot days, the whole street queues to be sprayed.',
     timeClue: 'Evolves from Plugpup.',
     behavior: 'Loyal, loud and wet.',
@@ -608,7 +611,7 @@ export const SPECIES: Species[] = [
     colors: ['#c8302a', '#ffe1d6'],
   },
   {
-    id: 'stonestride', name: 'Stonestride', habitat: 'water', tier: 3, evolvedFrom: 'skimmerling',
+    id: 'stonestride', name: 'Stonestride', habitat: 'water', type: 'stone', tier: 3, evolvedFrom: 'skimmerling',
     blurb: 'A Skimmerling grown into a long-legged strider of river stones. It can cross a whole lake in seven skips.',
     timeClue: 'Evolves from Skimmerling by day.',
     behavior: 'Graceful and quick.',
@@ -618,7 +621,7 @@ export const SPECIES: Species[] = [
     colors: ['#6c8490', '#e8f2f5'],
   },
   {
-    id: 'platform-monitor', name: 'Platform Monitor', habitat: 'transit', tier: 3, evolvedFrom: 'gapgecko',
+    id: 'platform-monitor', name: 'Platform Monitor', habitat: 'transit', type: 'terra', tier: 3, evolvedFrom: 'gapgecko',
     blurb: 'A Gapgecko grown into a great monitor lizard in a hi-vis vest. It announces delays before they happen.',
     timeClue: 'Evolves from Gapgecko.',
     behavior: 'Watchful and steady.',
@@ -628,7 +631,7 @@ export const SPECIES: Species[] = [
     colors: ['#e2a91c', '#fff6cc'],
   },
   {
-    id: 'mossdrake', name: 'Mossdrake', habitat: 'green', tier: 3, evolvedFrom: 'mossquito',
+    id: 'mossdrake', name: 'Mossdrake', habitat: 'green', type: 'leaf', tier: 3, evolvedFrom: 'mossquito',
     blurb: 'A Mossquito grown into a tiny dragon of velvet moss and dew-glass wings. It breathes mist instead of fire.',
     timeClue: 'Evolves from Mossquito at dawn or dusk.',
     behavior: 'Misty and elusive.',
@@ -636,6 +639,282 @@ export const SPECIES: Species[] = [
     pattern: [S('drain', 2, 'Mist breath'), S('flicker', 0, 'Into the mist'), S('strike', 8, 'Wing gust')],
     companion: { id: 'dew-breath', name: 'Dew Breath', text: 'Trims 14% Flux and restores 15% HP.', cooldown: 3, effects: { trim: 0.14, heal: 0.15 } },
     colors: ['#4f8f3a', '#e2f2c4'],
+  },
+  // ------------------------------------------------------------ wave 4: elemental expansion
+  {
+    id: 'kitewisp', name: 'Kitewisp', habitat: 'green', type: 'gale', tier: 1,
+    blurb: 'A diamond kite with a ribbon tail that flies itself. It tugs gently at anyone who looks up.',
+    timeClue: 'Open lawns on breezy days.',
+    behavior: 'Swoops in, then drifts up out of reach. Probe when it dips low.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 65,
+    pattern: [S('strike', 4, 'Ribbon whip'), S('flicker', 0, 'Rides an updraft'), S('strike', 6, 'Nosedive')],
+    companion: { id: 'tailwind', name: 'Tailwind', text: '+1 Steady and +1 Focus.', cooldown: 3, effects: { steady: 1, focus: 1 } },
+    colors: ['#ff7aa8', '#fff0f5'],
+  },
+  {
+    id: 'breezeling', name: 'Breezeling', habitat: 'urban', type: 'gale', tier: 1,
+    blurb: 'A pinwheel sprite that spins on balcony rails. When it spins fast, laundry dries in minutes.',
+    timeClue: 'Balconies and corners, mostly by day.',
+    behavior: 'Spins up, then blows a gust. Brace the gust.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 65,
+    pattern: [S('strike', 4, 'Flick'), S('charge', 0, 'Spinning up…'), S('release', 10, 'Gust')],
+    companion: { id: 'cool-breeze', name: 'Cool Breeze', text: 'Restores 20% HP and +1 Focus.', cooldown: 3, effects: { heal: 0.2, focus: 1 } },
+    colors: ['#58c4e6', '#fff6c8'],
+  },
+  {
+    id: 'gustowl', name: 'Gustowl', habitat: 'transit', type: 'gale', tier: 2,
+    blurb: 'An owl whose feathers ruffle in the wind of every passing train. It knows every timetable by heart.',
+    timeClue: 'Station roofs and vents, dusk and night.',
+    behavior: 'Hoots to read your moves, then dives. It is hard to surprise.',
+    phases: ['dusk', 'night'], maxFlux: 85,
+    pattern: [S('drain', 2, 'Hypnotic stare'), S('strike', 7, 'Silent dive'), S('surge', 10, 'Preens')],
+    companion: { id: 'night-sight', name: 'Night Sight', text: 'See further ahead for 2 turns and +10% Bind this turn.', cooldown: 4, effects: { forecast: 2, bind: 0.1 } },
+    colors: ['#8a8fbf', '#f0eedd'],
+  },
+  {
+    id: 'burrowbun', name: 'Burrowbun', habitat: 'green', type: 'terra', tier: 1,
+    blurb: 'A round rabbit with ears shaped like garden trowels. Its tunnels make the best flower beds.',
+    timeClue: 'Lawns and verges at dawn and dusk.',
+    behavior: 'Digs down, then pops up somewhere new. Gentle.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 65,
+    pattern: [S('strike', 4, 'Ear bop'), S('flicker', 0, 'Digs down'), S('strike', 5, 'Pop-up')],
+    companion: { id: 'soft-soil', name: 'Soft Soil', text: 'Gives a 10-point shield.', cooldown: 3, effects: { shield: 10 } },
+    colors: ['#c99668', '#fff1e0'],
+  },
+  {
+    id: 'potholer', name: 'Potholer', habitat: 'urban', type: 'terra', tier: 2,
+    blurb: 'A mole in a tiny hard hat who lives in potholes. It fills one in, then digs another next door.',
+    timeClue: 'Roadworks and rough streets, by day.',
+    behavior: 'Rumbles below, then shakes the ground. Brace the quake.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 90,
+    pattern: [S('strike', 6, 'Shovel swipe'), S('charge', 0, 'Rumbling below…'), S('release', 13, 'Mini quake'), S('surge', 10, 'Patches up')],
+    companion: { id: 'roadwork', name: 'Roadwork', text: 'Trims 12% Flux and gives a 6-point shield.', cooldown: 3, effects: { trim: 0.12, shield: 6 } },
+    colors: ['#8a6a52', '#ffd23a'],
+  },
+  {
+    id: 'dunebeetle', name: 'Dunebeetle', habitat: 'water', type: 'terra', tier: 1,
+    blurb: 'A shiny beetle that rolls a perfect ball of sand along the shore. Nobody knows where it takes them.',
+    timeClue: 'Beaches and sandy banks, by day.',
+    behavior: 'Rolls its sand ball at you. Slow but steady.',
+    phases: ['dawn', 'day'], maxFlux: 70,
+    pattern: [S('strike', 5, 'Sand roll'), S('gather', 8, 'Packs sand'), S('strike', 6, 'Big roll')],
+    companion: { id: 'sand-wall', name: 'Sand Wall', text: 'Gives a 12-point shield.', cooldown: 4, effects: { shield: 12 } },
+    colors: ['#3e9b8a', '#f2dca2'],
+  },
+  {
+    id: 'cobblecub', name: 'Cobblecub', habitat: 'urban', type: 'stone', tier: 1,
+    blurb: 'A bear cub built from old cobblestones. It naps in the middle of pedestrian streets.',
+    timeClue: 'Old streets and squares, any time but late night.',
+    behavior: 'Slow, sleepy swipes. Very sturdy.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 80,
+    pattern: [S('strike', 5, 'Paw pat'), S('surge', 8, 'Settles in'), S('strike', 6, 'Tumble')],
+    companion: { id: 'stone-hug', name: 'Stone Hug', text: 'Absorbs the next hit.', cooldown: 4, effects: { decoy: true } },
+    colors: ['#9b958a', '#efe8da'],
+  },
+  {
+    id: 'pebblepup', name: 'Pebblepup', habitat: 'water', type: 'stone', tier: 1,
+    blurb: 'A puppy of smooth river pebbles that clicks when it wags. It brings you the flattest stones.',
+    timeClue: 'Riverbanks and pebbly shores.',
+    behavior: 'Playful nips and a rolling tackle.',
+    phases: ['dawn', 'day', 'dusk', 'night'], maxFlux: 70,
+    pattern: [S('strike', 4, 'Nip'), S('strike', 5, 'Click-wag'), S('charge', 0, 'Curls into a ball…'), S('release', 10, 'Rolling tackle')],
+    companion: { id: 'fetch', name: 'Fetch', text: '+15% to a Bind this turn.', cooldown: 3, effects: { bind: 0.15 } },
+    colors: ['#7f8ea0', '#e6edf2'],
+  },
+  {
+    id: 'gargoylet', name: 'Gargoylet', habitat: 'urban', type: 'stone', tier: 3, escapeAfter: 14,
+    blurb: 'A tiny gargoyle that guards rooftops at night. By morning it is back to pretending to be a statue.',
+    timeClue: 'Rooftops and old buildings, after dark.',
+    rareClue: 'At night, look up at old buildings. One of the statues blinks.',
+    behavior: 'Turns to stone to shrug off Probes, then swoops. Strike between poses.',
+    phases: ['dusk', 'night'], maxFlux: 100,
+    pattern: [S('flicker', 0, 'Turns to stone'), S('strike', 9, 'Swoop'), S('charge', 0, 'Spreads its wings…'), S('release', 15, 'Rooftop dive')],
+    companion: { id: 'statue-guard', name: 'Statue Guard', text: 'Absorbs the next hit and gives a 10-point shield.', cooldown: 5, effects: { decoy: true, shield: 10 } },
+    colors: ['#6d7480', '#d9dde3'],
+  },
+  {
+    id: 'rivetbug', name: 'Rivetbug', habitat: 'transit', type: 'steel', tier: 1,
+    blurb: 'A ladybird with a shell of riveted steel plates. It polishes station handrails until they shine.',
+    timeClue: 'Stations and bridges, mostly by day.',
+    behavior: 'Clanks around, then hides in its shell.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 70,
+    pattern: [S('strike', 5, 'Head bonk'), S('flicker', 0, 'Hides in shell'), S('strike', 6, 'Clank')],
+    companion: { id: 'plating', name: 'Plating', text: 'Gives an 8-point shield and +1 Focus.', cooldown: 3, effects: { shield: 8, focus: 1 } },
+    colors: ['#d94b45', '#e9eef2'],
+  },
+  {
+    id: 'lampcrane', name: 'Lampcrane', habitat: 'water', type: 'steel', tier: 2,
+    blurb: 'A tall steel crane bird whose head is a harbor lamp. It stands on one leg all night watching the boats.',
+    timeClue: 'Harbors, docks and canals, dusk into night.',
+    behavior: 'Stands perfectly still, then pecks hard. Watch the lamp flicker before it strikes.',
+    phases: ['dusk', 'night', 'day'], maxFlux: 90,
+    pattern: [S('charge', 0, 'Lamp flickers…'), S('release', 13, 'Steel peck'), S('strike', 6, 'Wing clang')],
+    companion: { id: 'harbor-light', name: 'Harbor Light', text: 'Halves the next attack and see further ahead.', cooldown: 4, effects: { jolt: true, forecast: 1 } },
+    colors: ['#5f7f96', '#ffe9a8'],
+  },
+  {
+    id: 'girderling', name: 'Girderling', habitat: 'transit', type: 'steel', tier: 3, escapeAfter: 14,
+    blurb: 'A little dragon built of bridge girders and bolts. Bridges hum a low note when it naps underneath.',
+    timeClue: 'Under bridges and rail viaducts, by day.',
+    rareClue: 'At dawn, listen under a bridge. A hum that is not traffic.',
+    behavior: 'Bolts itself tight, then swings its girder tail. Very sturdy.',
+    phases: ['dawn', 'day'], maxFlux: 115,
+    pattern: [S('strike', 8, 'Bolt bite'), S('surge', 10, 'Tightens bolts'), S('charge', 0, 'Winds up its tail…'), S('release', 16, 'Girder swing')],
+    companion: { id: 'reinforce', name: 'Reinforce', text: 'Gives a 14-point shield and +1 Steady.', cooldown: 4, effects: { shield: 14, steady: 1 } },
+    colors: ['#d26a36', '#ffe0cc'],
+  },
+  {
+    id: 'sparkfly', name: 'Sparkfly', habitat: 'green', type: 'spark', tier: 1,
+    blurb: 'A firefly whose tail crackles with tiny sparks. On summer nights whole swarms blink in code.',
+    timeClue: 'Parks and hedges at dusk and night.',
+    behavior: 'Zips and zaps. It drains your Focus with its blinking.',
+    phases: ['dusk', 'night'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Zap'), S('drain', 1, 'Blink code'), S('strike', 5, 'Zip-zap')],
+    companion: { id: 'static-blink', name: 'Static Blink', text: 'Halves the next attack and +1 Focus.', cooldown: 3, effects: { jolt: true, focus: 1 } },
+    colors: ['#3d4a8c', '#fff27a'],
+  },
+  {
+    id: 'volterret', name: 'Volterret', habitat: 'urban', type: 'spark', tier: 2,
+    blurb: 'A ferret with a plug for a tail. It sneaks into chargers and leaves phones at exactly 100%.',
+    timeClue: 'Cafés and shopfronts, afternoon into night.',
+    behavior: 'Charges itself, then zaps hard. Brace when its fur stands up.',
+    phases: ['day', 'dusk', 'night'], maxFlux: 85,
+    pattern: [S('strike', 5, 'Nibble'), S('charge', 0, 'Fur stands up…'), S('release', 14, 'Big zap'), S('surge', 10, 'Recharges')],
+    companion: { id: 'quick-charge', name: 'Quick Charge', text: 'Restores 3 Focus.', cooldown: 3, effects: { focus: 3 } },
+    colors: ['#f2c12e', '#fff8dc'],
+  },
+  {
+    id: 'stormkit', name: 'Stormkit', habitat: 'green', type: 'spark', tier: 3, escapeAfter: 13,
+    blurb: 'A fox kit with a lightning-bolt tail. Thunder follows it around like a puppy.',
+    timeClue: 'Open parks at dusk, especially before storms.',
+    rareClue: 'At dusk in open parks, you may hear tiny thunder with no clouds.',
+    behavior: 'Darts like a flash, then calls down a bolt. Brace the bolt.',
+    phases: ['dusk', 'day', 'night'], maxFlux: 100,
+    pattern: [S('flicker', 0, 'Flash dash'), S('strike', 8, 'Tail zap'), S('charge', 0, 'Clouds gather…'), S('release', 17, 'Thunderclap')],
+    companion: { id: 'thunder-call', name: 'Thunder Call', text: 'Trims 16% Flux and halves the next attack.', cooldown: 4, effects: { trim: 0.16, jolt: true } },
+    colors: ['#ffb627', '#fff5d1'],
+  },
+  {
+    id: 'candlewick', name: 'Candlewick', habitat: 'urban', type: 'ember', tier: 1,
+    blurb: 'A stubby candle with a happy little flame for hair. It glows brighter when someone makes a wish.',
+    timeClue: 'Windows and cafés, evenings.',
+    behavior: 'Flickers warmly, then flares up.',
+    phases: ['dusk', 'night'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Flicker'), S('gather', 6, 'Melts a little'), S('strike', 6, 'Flare')],
+    companion: { id: 'warm-glow', name: 'Warm Glow', text: 'Restores 25% HP.', cooldown: 3, effects: { heal: 0.25 } },
+    colors: ['#f7e3c0', '#ff9a3c'],
+  },
+  {
+    id: 'grillbit', name: 'Grillbit', habitat: 'green', type: 'ember', tier: 1,
+    blurb: 'A round barbecue grill on three stubby legs. It follows picnics around, hoping to help.',
+    timeClue: 'Parks and picnic spots, afternoon and evening.',
+    behavior: 'Puffs smoke, then sizzles.',
+    phases: ['day', 'dusk'], maxFlux: 70,
+    pattern: [S('strike', 5, 'Sizzle'), S('drain', 1, 'Smoke puff'), S('strike', 6, 'Hot coals')],
+    companion: { id: 'cookout', name: 'Cookout', text: 'Restores 15% HP and 2 Focus.', cooldown: 4, effects: { heal: 0.15, focus: 2 } },
+    colors: ['#3f3a3a', '#ff7b3a'],
+  },
+  {
+    id: 'kilnfox', name: 'Kilnfox', habitat: 'urban', type: 'ember', tier: 3, escapeAfter: 14,
+    blurb: 'A fox of glazed clay with glowing cracks like a kiln. It leaves warm pawprints on cold mornings.',
+    timeClue: 'Workshops and bakeries, late afternoon and dusk.',
+    rareClue: 'At dusk, warm pawprints near bakeries and pottery shops.',
+    behavior: 'Heats up its glaze, then pounces in a burst of embers.',
+    phases: ['day', 'dusk', 'night'], maxFlux: 100,
+    pattern: [S('strike', 8, 'Ember swipe'), S('charge', 0, 'Glaze glowing…'), S('release', 16, 'Kiln burst'), S('surge', 10, 'Cools off')],
+    companion: { id: 'firing', name: 'Firing', text: 'Trims 18% Flux.', cooldown: 3, effects: { trim: 0.18 } },
+    colors: ['#d9673a', '#ffd9a0'],
+  },
+  {
+    id: 'snowcone', name: 'Snowcone', habitat: 'urban', type: 'frost', tier: 1,
+    blurb: 'A scoop of shaved ice in a paper cone, with sprinkles for freckles. It never melts, even in July.',
+    timeClue: 'Sunny streets and ice-cream spots, by day.',
+    behavior: 'Brain-freeze blasts that drain Focus.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Cold drip'), S('drain', 2, 'Brain freeze'), S('strike', 5, 'Sprinkle toss')],
+    companion: { id: 'chill-out', name: 'Chill Out', text: 'The Lingerling skips its next action.', cooldown: 5, effects: { lull: true } },
+    colors: ['#ff8fb8', '#f4fbff'],
+  },
+  {
+    id: 'rimefern', name: 'Rimefern', habitat: 'green', type: 'frost', tier: 2,
+    blurb: 'A fern whose fronds are made of feathery frost. It draws patterns on windows overnight.',
+    timeClue: 'Shady gardens at dawn and night.',
+    behavior: 'Spreads frost slowly, then shatters it.',
+    phases: ['dawn', 'night', 'dusk'], maxFlux: 85,
+    pattern: [S('surge', 10, 'Frost creeps'), S('strike', 6, 'Icy frond'), S('charge', 0, 'Crystals grow…'), S('release', 12, 'Frost shatter')],
+    companion: { id: 'frost-pattern', name: 'Frost Pattern', text: 'Gives an 8-point shield and +1 Steady.', cooldown: 4, effects: { shield: 8, steady: 1 } },
+    colors: ['#7ccfe0', '#f2fdff'],
+  },
+  {
+    id: 'floegrebe', name: 'Floegrebe', habitat: 'water', type: 'frost', tier: 3, escapeAfter: 13,
+    blurb: 'A diving bird that rides a little ice floe it carries everywhere. The pond freezes in a ring around it.',
+    timeClue: 'Ponds and lakes at dawn.',
+    rareClue: 'At dawn, a ring of ice on a pond that should not be frozen.',
+    behavior: 'Dives under the ice, then bursts out. Probe when it surfaces.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 100,
+    pattern: [S('flicker', 0, 'Dives under'), S('strike', 9, 'Ice burst'), S('drain', 2, 'Cold snap'), S('strike', 10, 'Floe slam')],
+    companion: { id: 'ice-floe', name: 'Ice Floe', text: 'Skips the next action and gives a 6-point shield.', cooldown: 5, effects: { lull: true, shield: 6 } },
+    colors: ['#3e6f9e', '#e8f9ff'],
+  },
+  {
+    id: 'lumishroom', name: 'Lumishroom', habitat: 'green', type: 'glow', tier: 1,
+    blurb: 'A little mushroom with a softly glowing cap. A ring of them lights the path home.',
+    timeClue: 'Damp shady spots at dusk and night.',
+    behavior: 'Puffs glowing spores. Gentle.',
+    phases: ['dusk', 'night'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Bonk'), S('gather', 6, 'Glows brighter'), S('drain', 1, 'Sleepy spores')],
+    companion: { id: 'night-light', name: 'Night Light', text: 'See two moves ahead and +8% Bind this turn.', cooldown: 3, effects: { forecast: 1, bind: 0.08 } },
+    colors: ['#9b6bd6', '#d9fff4'],
+  },
+  {
+    id: 'prismpup', name: 'Prismpup', habitat: 'transit', type: 'glow', tier: 2,
+    blurb: 'A puppy with a crystal prism on its collar. It makes rainbows on station walls when the sun comes in.',
+    timeClue: 'Sunny stations and glass shelters, by day.',
+    behavior: 'Dazzles you, then bounds in for a tackle.',
+    phases: ['dawn', 'day'], maxFlux: 85,
+    pattern: [S('drain', 2, 'Dazzle'), S('strike', 7, 'Bounding tackle'), S('surge', 10, 'Catches the light')],
+    companion: { id: 'rainbow', name: 'Rainbow', text: '+1 Steady, +1 Focus and +8% Bind this turn.', cooldown: 4, effects: { steady: 1, focus: 1, bind: 0.08 } },
+    colors: ['#f5f0ff', '#8ee0ff'],
+  },
+  {
+    id: 'duskcat', name: 'Duskcat', habitat: 'urban', type: 'shade', tier: 1,
+    blurb: 'A cat made of evening shadow with two lamp-bright eyes. It only crosses the street when nobody is looking.',
+    timeClue: 'Alleys and doorsteps, dusk and night.',
+    behavior: 'Slinks into shadow, then pounces.',
+    phases: ['dusk', 'night'], maxFlux: 65,
+    pattern: [S('flicker', 0, 'Melts into shadow'), S('strike', 6, 'Pounce'), S('strike', 4, 'Scratch')],
+    companion: { id: 'nine-lives', name: 'Nine Lives', text: 'Absorbs the next hit.', cooldown: 4, effects: { decoy: true } },
+    colors: ['#3b335a', '#ffd84a'],
+  },
+  {
+    id: 'bootling', name: 'Bootling', habitat: 'transit', type: 'shade', tier: 2,
+    blurb: 'A single lost boot that wanders the night bus routes looking for its pair. Its laces wave hello.',
+    timeClue: 'Bus stops and late platforms, at night.',
+    behavior: 'Stomps about, then vanishes into the dark. Probe it when it stops.',
+    phases: ['dusk', 'night'], maxFlux: 85,
+    pattern: [S('strike', 6, 'Stomp'), S('flicker', 0, 'Fades away'), S('strike', 8, 'Lace lash'), S('surge', 8, 'Wanders off')],
+    companion: { id: 'tread-softly', name: 'Tread Softly', text: 'The Lingerling skips its next action and +1 Focus.', cooldown: 5, effects: { lull: true, focus: 1 } },
+    colors: ['#7a4b2e', '#f1d6a6'],
+  },
+  {
+    id: 'fizzfin', name: 'Fizzfin', habitat: 'urban', type: 'tide', tier: 1,
+    blurb: 'A little fish made of soda bubbles that lives in fountains. It fizzes when it giggles.',
+    timeClue: 'Fountains and drinking taps, by day.',
+    behavior: 'Splashes and fizzes. Easy to study.',
+    phases: ['dawn', 'day', 'dusk'], maxFlux: 60,
+    pattern: [S('strike', 4, 'Splash'), S('gather', 6, 'Fizzes up'), S('strike', 5, 'Bubble pop')],
+    companion: { id: 'bubble-wrap', name: 'Bubble Wrap', text: 'Gives an 8-point bubble shield and +1 Focus.', cooldown: 3, effects: { shield: 8, focus: 1 } },
+    colors: ['#3fb3e8', '#f0fbff'],
+  },
+  {
+    id: 'cloverlamb', name: 'Cloverlamb', habitat: 'green', type: 'leaf', tier: 1,
+    blurb: 'A fluffy lamb whose wool is a cloud of clover. Finding a four-leaf one in its fleece is good luck.',
+    timeClue: 'Meadows and lawns, mostly by day.',
+    behavior: 'Bleats and nibbles. Heals itself with clover.',
+    phases: ['dawn', 'day'], maxFlux: 70,
+    pattern: [S('strike', 4, 'Head butt'), S('surge', 10, 'Munches clover'), S('strike', 5, 'Hop kick')],
+    companion: { id: 'lucky-clover', name: 'Lucky Clover', text: '+12% to a Bind this turn and restores 10% HP.', cooldown: 3, effects: { bind: 0.12, heal: 0.1 } },
+    colors: ['#6cc35a', '#fffdf2'],
   },
 ];
 
@@ -653,6 +932,16 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'postling', w: { dawn: 4, day: 5, dusk: 3, night: 0 } },
     { id: 'flyerling', w: { dawn: 3, day: 3, dusk: 3, night: 2 } },
     { id: 'muralynx', w: { dawn: 0, day: 0.6, dusk: 1.2, night: 0 } },
+    { id: 'breezeling', w: { dawn: 3, day: 4, dusk: 3, night: 1 } },
+    { id: 'potholer', w: { dawn: 3, day: 4, dusk: 2, night: 0 } },
+    { id: 'cobblecub', w: { dawn: 3, day: 4, dusk: 3, night: 1 } },
+    { id: 'gargoylet', w: { dawn: 0, day: 0, dusk: 0.8, night: 1.4 } },
+    { id: 'volterret', w: { dawn: 1, day: 2, dusk: 3, night: 3 } },
+    { id: 'candlewick', w: { dawn: 0, day: 1, dusk: 4, night: 5 } },
+    { id: 'kilnfox', w: { dawn: 0, day: 0.4, dusk: 1, night: 0.6 } },
+    { id: 'snowcone', w: { dawn: 1, day: 5, dusk: 2, night: 0 } },
+    { id: 'duskcat', w: { dawn: 0, day: 0, dusk: 4, night: 5 } },
+    { id: 'fizzfin', w: { dawn: 2, day: 4, dusk: 3, night: 1 } },
   ],
   water: [
     { id: 'rainprint', w: { dawn: 4, day: 4, dusk: 4, night: 5 } },
@@ -663,6 +952,10 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'bottlecrab', w: { dawn: 4, day: 4, dusk: 4, night: 3 } },
     { id: 'padtoad', w: { dawn: 3, day: 1, dusk: 5, night: 4 } },
     { id: 'wakeray', w: { dawn: 1, day: 1, dusk: 0, night: 0 } },
+    { id: 'dunebeetle', w: { dawn: 3, day: 5, dusk: 2, night: 0 } },
+    { id: 'pebblepup', w: { dawn: 4, day: 4, dusk: 3, night: 1 } },
+    { id: 'lampcrane', w: { dawn: 1, day: 2, dusk: 4, night: 3 } },
+    { id: 'floegrebe', w: { dawn: 1.2, day: 0.6, dusk: 0.4, night: 0 } },
   ],
   green: [
     { id: 'rootscript', w: { dawn: 4, day: 5, dusk: 2, night: 1 } },
@@ -673,6 +966,14 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'thimbleknight', w: { dawn: 3, day: 4, dusk: 1, night: 0 } },
     { id: 'sprinklershrew', w: { dawn: 5, day: 3, dusk: 0, night: 0 } },
     { id: 'pinecub', w: { dawn: 4, day: 5, dusk: 1, night: 0 } },
+    { id: 'kitewisp', w: { dawn: 3, day: 5, dusk: 2, night: 0 } },
+    { id: 'burrowbun', w: { dawn: 5, day: 3, dusk: 4, night: 1 } },
+    { id: 'sparkfly', w: { dawn: 0, day: 0, dusk: 5, night: 5 } },
+    { id: 'stormkit', w: { dawn: 0, day: 0.3, dusk: 1.2, night: 0.6 } },
+    { id: 'grillbit', w: { dawn: 0, day: 3, dusk: 5, night: 1 } },
+    { id: 'rimefern', w: { dawn: 5, day: 1, dusk: 1, night: 2 } },
+    { id: 'lumishroom', w: { dawn: 1, day: 0, dusk: 3, night: 5 } },
+    { id: 'cloverlamb', w: { dawn: 4, day: 5, dusk: 2, night: 0 } },
   ],
   transit: [
     { id: 'railknell', w: { dawn: 3, day: 3, dusk: 4, night: 3 } },
@@ -684,6 +985,11 @@ export const HABITAT_POOL: Record<Exclude<Habitat, 'neutral'>, { id: string; w: 
     { id: 'gapgecko', w: { dawn: 3, day: 5, dusk: 3, night: 0 } },
     { id: 'bollardsnail', w: { dawn: 4, day: 4, dusk: 4, night: 3 } },
     { id: 'escalapillar', w: { dawn: 0, day: 0, dusk: 0.8, night: 1.2 } },
+    { id: 'gustowl', w: { dawn: 1, day: 1, dusk: 3, night: 4 } },
+    { id: 'rivetbug', w: { dawn: 3, day: 5, dusk: 3, night: 1 } },
+    { id: 'girderling', w: { dawn: 0.8, day: 0.8, dusk: 0.4, night: 0 } },
+    { id: 'prismpup', w: { dawn: 3, day: 4, dusk: 2, night: 0 } },
+    { id: 'bootling', w: { dawn: 0, day: 0, dusk: 2, night: 4 } },
   ],
 };
 
@@ -701,6 +1007,16 @@ export const NEUTRAL_SURVEY_EXTRA: { id: string; w: Record<Phase, number> }[] = 
   { id: 'bottlecrab', w: { dawn: 1, day: 1, dusk: 1, night: 1 } },
   { id: 'pinecub', w: { dawn: 2, day: 2, dusk: 0, night: 0 } },
   { id: 'bollardsnail', w: { dawn: 2, day: 2, dusk: 2, night: 2 } },
+  { id: 'breezeling', w: { dawn: 2, day: 2, dusk: 2, night: 1 } },
+  { id: 'burrowbun', w: { dawn: 2, day: 1, dusk: 2, night: 0 } },
+  { id: 'cobblecub', w: { dawn: 2, day: 2, dusk: 2, night: 1 } },
+  { id: 'rivetbug', w: { dawn: 2, day: 3, dusk: 2, night: 1 } },
+  { id: 'sparkfly', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
+  { id: 'candlewick', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
+  { id: 'snowcone', w: { dawn: 1, day: 2, dusk: 1, night: 0 } },
+  { id: 'duskcat', w: { dawn: 0, day: 0, dusk: 2, night: 3 } },
+  { id: 'pebblepup', w: { dawn: 2, day: 2, dusk: 1, night: 1 } },
+  { id: 'cloverlamb', w: { dawn: 2, day: 2, dusk: 1, night: 0 } },
 ];
 
 /** Ultra Rares per habitat. Only roll in their habitat during their phases. */

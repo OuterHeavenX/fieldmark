@@ -8,6 +8,7 @@ import { SPECIES_BY_ID } from '../data/species';
 
 import { INK, shade, eye, shine, blush, glow, S, type P, type Draw } from './kit';
 import { WAVE3 } from './wave3';
+import { WAVE4, WAVE4_MOTIONS } from './wave4';
 let uidSeq = 0;
 
 const ART: Record<string, Draw> = {
@@ -301,7 +302,7 @@ const MOTIONS: Record<string, string[]> = {
   skitter: ['skimmerling', 'stonestride', 'gapgecko', 'platform-monitor', 'bottlecrab'],
   creep: ['shelterback', 'bollardsnail'],
 };
-export const IDLE: Record<string, string> = Object.fromEntries(Object.entries(MOTIONS).flatMap(([m, ids]) => ids.map((id) => [id, m])));
+export const IDLE: Record<string, string> = Object.fromEntries([...Object.entries(MOTIONS), ...Object.entries(WAVE4_MOTIONS)].flatMap(([m, ids]) => ids.map((id) => [id, m])));
 
 /** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */
 const VARIANT_SHIFT = 150;
@@ -309,7 +310,7 @@ const VARIANT_SHIFT = 150;
 export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean; sketch?: boolean } = {}): string {
   const sp = SPECIES_BY_ID[id];
   const sil = !!opts.silhouette;
-  const draw = ART[id] ?? WAVE3[id];
+  const draw = ART[id] ?? WAVE3[id] ?? WAVE4[id];
   const [A, B] = sp?.colors ?? ['#999999', '#dddddd'];
   const u = 'c' + (++uidSeq).toString(36);
   const size = opts.size ?? 96;
@@ -348,4 +349,4 @@ export function creatureDataUrl(id: string, silhouette = false): string {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
-export const ART_IDS = [...Object.keys(ART), ...Object.keys(WAVE3)];
+export const ART_IDS = [...Object.keys(ART), ...Object.keys(WAVE3), ...Object.keys(WAVE4)];

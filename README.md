@@ -82,7 +82,7 @@ A failed Bind costs one Steady stack, adds 8% Flux and gives the Fieldmark its t
 
 **Duplicates.** A repeat capture gives research credit (research levels at 1, 3 and 5 captures) and half XP. Each encounter rewards once.
 
-**Lingerlings.** There are 53 original species across four habitats: 45 found in the wild and 8 evolved forms.
+**Lingerlings.** There are 80 original species across four habitats and eleven elemental types: 72 found in the wild and 8 evolved forms.
 
 | Habitat | Common / Uncommon | Rare | Ultra Rare | Legendary |
 |---|---|---|---|---|
@@ -151,6 +151,58 @@ An equipped companion evolves in place. Evolved forms have stronger companion ab
 **Gleaming variants.** About 1 in 16 signals is a *Gleaming* specimen: a recolored Lingerling with sparkles on the map, in battle and in the Field Guide, worth +10 XP. The roll is deterministic per signal, so reloading can't reroll it.
 
 **Battle stages.** Each habitat has its own backdrop (skyline, pond, park, platform), lit by your local time of day: dawn, day, dusk or night with stars and lit windows.
+
+## Types
+
+Every Lingerling has one of eleven types: **Gale** (air), **Terra** (land), **Tide** (water), **Spark** (lightning), **Leaf** (grass), **Stone** (rock), **Steel** (metal), **Ember** (fire), **Frost** (ice), **Glow** (light) and **Shade** (dark). The chart lives in `src/data/types.ts`.
+
+| Type | Strong against |
+| --- | --- |
+| Tide | Ember, Terra, Stone |
+| Ember | Leaf, Frost, Steel |
+| Leaf | Tide, Terra, Stone |
+| Spark | Tide, Gale, Steel |
+| Terra | Spark, Ember, Steel |
+| Stone | Gale, Ember, Frost |
+| Steel | Stone, Frost |
+| Gale | Leaf, Terra |
+| Frost | Leaf, Gale, Terra |
+| Glow | Shade |
+| Shade | Glow |
+
+- In an encounter, your **lead companion** (the first one equipped) sets your type.
+- If your type beats the Lingerling's, Probe and Focused Strike do **×1.5** Flux damage. If its type beats yours, your hits do ×0.75 and its hits on you do ×1.5.
+- With no companion equipped, everything is ×1.
+- The battle screen shows the matchup. Researcher → Companions has a **Make lead** button. The Field Guide can filter by type.
+
+## Field Station
+
+The fifth tab gives you ways to progress without catching anything. Rules are in `src/game/station.ts`.
+
+- **Professor Wren (Lessons).** Three new questions each local day about type matchups, habitats and Lingerling types (species questions prefer ones you have met).
+  - Each correct answer: +30 XP and +15 coins.
+  - A wrong answer gives +5 XP and an explanation.
+  - All three right earns a Gilded Jar.
+  - Includes the full type chart.
+- **Dr. Mossby (Clinic and Bond).**
+  - Free full heal any time, which also skips the 30-second rest after a defeat.
+  - Three free **checkups** per day (Bond +8 each, once per Lingerling).
+  - **Treats**: Sunberry Treat costs 25 coins (+15 Bond); Residue Crystal costs 3 Residue (+12 Bond).
+  - Companions also gain Bond from every encounter they share: +2, or +4 on a capture.
+  - Bond levels are Shy, Friendly (20), Close (50, +1 team boost) and Best friends (100, +2 team boost).
+- **Ranger Juno (Expeditions).** Send a Lingerling that isn't a companion on a real-time trip. You get 2 slots, or 3 from level 6.
+
+  | Place | Time | Types | Unlocks at |
+  | --- | --- | --- | --- |
+  | Sunflower Meadow | 30 min | Leaf, Gale, Glow | Level 1 |
+  | Old Quarry | 1 h | Stone, Terra, Steel | Level 2 |
+  | Misty Harbor | 2 h | Tide, Frost, Spark | Level 3 |
+  | Ember Hills | 4 h | Ember, Shade, Stone | Level 5 |
+
+  - Rewards are coins, Residue, sometimes a Field Jar, and Bond +5. They scale with trip length and rarity.
+  - A type match gives ×1.5 coins, +1 Residue and double the chance of a **new friend**: a Common or Uncommon Lingerling of that place's types that joins your collection.
+  - Rewards are seeded at departure, so reloading can't re-roll them.
+- **Daily Requests** can also ask for lessons, clinic care or an expedition.
 
 ## Visuals
 
@@ -282,7 +334,9 @@ All asset paths, the manifest (`start_url`/`scope` `./`) and the service worker 
 
 ```
 src/shared/      pure core shared with the widget (cells, windows, seeds, base pool)
-src/game/        battle engine, profile/progression, chapter, encounter assembly
+src/game/        battle engine, profile/progression, chapter, encounters, economy, evolution,
+                 Daily Requests, companion boosts, Field Station (lessons, clinic, expeditions)
+src/data/        species roster, elemental types, abilities
 src/map/         MapSource interface, OpenFreeMap, demo map, procedural fallback, habitat, renderer
 src/geo/         visibility-aware location controller, cell hysteresis
 src/store/       versioned IndexedDB save, validation, import/export

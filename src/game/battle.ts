@@ -18,6 +18,7 @@
 import { SPECIES_BY_ID, type Intent, type Species } from '../data/species';
 import { ABILITIES, type AbilityId } from '../data/abilities';
 import { hashFloat } from '../shared/core';
+import { effectiveness, type ElemType } from '../data/types';
 
 export interface PlayerSnapshot {
   level: number;
@@ -106,6 +107,13 @@ export function createBattle(opts: {
 }
 
 export function species(b: BattleState): Species { return SPECIES_BY_ID[b.speciesId]; }
+/** Your type in battle comes from your lead (first) companion. */
+export function leadType(b: BattleState): ElemType | null { const c = b.companions[0]; return c && SPECIES_BY_ID[c] ? SPECIES_BY_ID[c].type : null; }
+/** Type multipliers: atk = your hits on it, def = its hits on you. */
+export function typeMult(b: BattleState): { atk: number; def: number } {
+  const you = leadType(b), it = species(b).type;
+  return { atk: effectiveness(you, it), def: effectiveness(it, you) };
+}
 export function dmgMult(b: BattleState): number { return 1 + 0.25 * (b.difficulty - 1); }
 
 export function intentAt(b: BattleState, offset = 0): Intent {
@@ -233,6 +241,11 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
   const ev: BattleEvent[] = [];
   const sp = species(b);
   const p = b.player;
+  const tm = typeMult(b).atk;
+  if ((id === 'probe' || id === 'focused-strike') && tm !== 1) {
+    ev.push({ type: 'info', text: tm > 1 ? 'Super effective!' : 'Not very effective…' });
+    pushLog(b, tm > 1 ? 'Super effective! Your lead’s type has the edge.' : 'Not very effective — its type resists yours.');
+  }
   b.focus -= ABILITIES[id].cost;
   b.bracing = 0;
   let holdFast = false;
@@ -244,7 +257,7 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
 
   switch (id) {
     case 'probe': {
-      let d = probeDamage(p);
+      let d = probeDamage(p) * typeMult(b).atk;
       if (b.flicker) { d = Math.round(d / 2); pushLog(b, 'It flickers — your Probe only grazes it.'); }
       damageFlux(b, d, ev, 'Probe');
       b.focus = Math.min(b.maxFocus, b.focus + 1);
@@ -254,7 +267,7 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
       break;
     }
     case 'focused-strike':
-      damageFlux(b, 20 + 6 * p.power + (p.level - 1), ev, 'Focused Strike');
+      damageFlux(b, (20 + 6 * p.power + (p.level - 1)) * typeMult(b).atk, ev, 'Focused Strike');
       pushLog(b, 'A focused strike cuts through.');
       break;
     case 'brace':
@@ -331,7 +344,7 @@ export function act(prev: BattleState, id: AbilityId): { state: BattleState; eve
 }
 
 function hitPlayer(b: BattleState, raw: number, ev: BattleEvent[], label: string, holdFast: boolean) {
-  let d = Math.round(raw * dmgMult(b));
+  let d = Math.round(raw * dmgMult(b) * typeMult(b).def);
   if (b.jolt) { d = Math.round(d / 2); b.jolt = false; }
   if (b.decoy) { b.decoy = false; ev.push({ type: 'block', text: 'Decoy shatters instead' }); pushLog(b, `${label} hits your decoy.`); return; }
   if (b.slick) { b.slick = false; b.shield += d; ev.push({ type: 'shield', text: `Slick Shield +${d}` }); pushLog(b, `${label} turns into a ${d}-point shield.`); return; }

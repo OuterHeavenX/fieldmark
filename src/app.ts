@@ -2,6 +2,13 @@ import './style.css';
 import './icons.css';
 import { creatureDataUrl, creatureSvg } from './art/creatures';
 import { backdropSvg } from './art/backdrops';
+import { npcSvg, typeChip, typeIcon, NPCS, type NpcId } from './art/npcs';
+import { STRONG, TYPES, TYPE_IDS, counters, effectiveness, type ElemType } from './data/types';
+import {
+  answerQuiz, BOND_LEVELS, bondLevel, bondOf, canCare, canSend, checkup, checkupsLeft, claimExpedition, clinicHeal, DEST_IDS, DESTS, expeditionReward,
+  expeditionSlots, expeditionsReady, giveTreat, hadCheckup, onExpedition, quizForDay, quizState, sendExpedition, station, TREATS, CHECKUPS_PER_DAY,
+  QUIZ_COINS, QUIZ_XP, type DestId, type TreatId,
+} from './game/station';
 import { sfx, setMuted } from './audio';
 import { ABILITIES, ATTR_INFO, type AbilityId, type Attr } from './data/abilities';
 import { EVOLVED_LABEL, HABITAT_LABEL, RARITY, SPECIES, SPECIES_BY_ID, type Habitat, type Intent } from './data/species';
@@ -10,7 +17,7 @@ import { copiesOf, evolutionChecks, evolutionHelp, evolve, EVOLUTION_INFO, type 
 import { ensureRequests, requestHelp, REQUESTS_INFO, trackSurvey, BONUS } from './game/requests';
 import {
   act, canUse, captureOdds, companionReady, createBattle, flee, forecastDepth, inBand, intentAt, species as bSpecies,
-  useCompanion, turnsLeft, type BattleEvent, type BattleState,
+  useCompanion, turnsLeft, typeMult, leadType, type BattleEvent, type BattleState,
 } from './game/battle';
 import { ASSIGNMENTS, onEquip, onSurvey, resolveBattle, stepInfo, type BattleResult } from './game/chapter';
 import { buildSignals, makeSurvey, type Signal } from './game/encounters';
@@ -30,7 +37,7 @@ import { latToY, lonToX, type MapFeature, type MapSource } from './map/types';
 import { cellBounds, cellKey, neighborhood, phaseOfHour, PLAY_RADIUS_M, timeWindow, type Cell } from './shared/core';
 import { ensureProfile, exportSave, importSave, loadSave, storageKind, writeSave, type SaveFile } from './store/save';
 
-type View = 'explore' | 'battle' | 'guide' | 'researcher';
+type View = 'explore' | 'battle' | 'guide' | 'station' | 'researcher';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const HAB_COLOR: Record<Habitat, string> = { urban: '#ff8a3d', water: '#33b6e0', green: '#5fd16a', transit: '#b07cff', neutral: '#cfc4ad' };
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -40,6 +47,7 @@ const ICONS = {
   explore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>',
   battle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 1 2-2h13"/><path d="M9 7h6"/></svg>',
+  station: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/><path d="M16 6V3h2v4.5"/></svg>',
   researcher: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
 };
 
@@ -61,12 +69,14 @@ export class App {
   busy = false;
   lastBattle: BattleState | null = null;
   researcherTab = 'lingerlings';
+  stationTab: NpcId = 'wren';
+  careAll = false;
   lingerPage = 0;
   /** Visual effects to play on the next battle render (cleared after use). */
   fx: { action?: AbilityId; enemy?: string | null; companion?: string } | null = null;
   sheetOpen = true;
   follow = true;
-  guideFilter: { hab: Habitat | 'all'; state: 'all' | 'unknown' | 'observed' | 'cataloged' } = { hab: 'all', state: 'all' };
+  guideFilter: { hab: Habitat | 'all'; state: 'all' | 'unknown' | 'observed' | 'cataloged'; type: ElemType | 'all' } = { hab: 'all', state: 'all', type: 'all' };
   locMessage = '';
   renderer!: MapRenderer;
   lastWindow = timeWindow(Date.now());
@@ -140,10 +150,11 @@ export class App {
         </section>
         <section class="view" id="v-battle" aria-label="Battle"></section>
         <section class="view" id="v-guide" aria-label="Field Guide"></section>
+        <section class="view" id="v-station" aria-label="Field Station"></section>
         <section class="view" id="v-researcher" aria-label="Researcher"></section>
       </main>
       <nav class="tabbar" aria-label="Main">
-        ${(['explore', 'battle', 'guide', 'researcher'] as View[]).map((v) => `<button data-act="tab" data-v="${v}" id="tab-${v}">${ICONS[v]}<span>${v === 'guide' ? 'Field Guide' : v[0].toUpperCase() + v.slice(1)}</span></button>`).join('')}
+        ${(['explore', 'battle', 'guide', 'station', 'researcher'] as View[]).map((v) => `<button data-act="tab" data-v="${v}" id="tab-${v}">${ICONS[v]}<span>${v === 'guide' ? 'Field Guide' : v[0].toUpperCase() + v.slice(1)}</span></button>`).join('')}
       </nav>
       <div id="modal"></div><div id="toast" role="status" aria-live="polite"></div><div id="start"></div>`;
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -307,6 +318,8 @@ export class App {
     this.restock();
     this.renderKit();
     if (this.view === 'explore') { this.renderSheet(); this.renderBanner(); }
+    if (this.view === 'station' && this.stationTab === 'juno' && !this.root.querySelector('#modal .panel')) this.renderStation();
+    this.renderTop();
   }
 
   // ------------------------------------------------------------------ persistence
@@ -346,6 +359,19 @@ export class App {
       case 'result-guide': this.closeModal(); this.setView('guide'); this.openEntry(t.dataset.id!); break;
       case 'gfilter-h': this.guideFilter.hab = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-s': this.guideFilter.state = t.dataset.v as any; this.renderGuide(); break;
+      case 'gfilter-t': this.guideFilter.type = t.dataset.v as any; this.renderGuide(); break;
+      case 'stab': this.stationTab = t.dataset.v as NpcId; if (this.view !== 'station') this.setView('station'); else this.renderStation(); this.root.querySelector('#v-station')?.scrollTo({ top: 0 }); break;
+      case 'quiz': this.doQuiz(Number(t.dataset.i), Number(t.dataset.c)); break;
+      case 'heal': { const r = clinicHeal(this.p, this.now()); if (r.ok) { sfx.attune(); void this.persist(); this.toast('Dr. Mossby patches you up. HP full!'); this.renderStation(); } else this.toast(r.why!); break; }
+      case 'checkup': this.doCare(() => checkup(this.p, t.dataset.id!, this.day(), this.msgs = [])); break;
+      case 'treat-menu': this.openTreats(t.dataset.id!); break;
+      case 'treat': this.closeModal(); this.doCare(() => giveTreat(this.p, t.dataset.id!, t.dataset.t as TreatId, this.msgs = [])); break;
+      case 'care-all': this.careAll = !this.careAll; this.renderStation(); break;
+      case 'exp-dest': this.openExpPicker(t.dataset.v as DestId); break;
+      case 'exp-send': this.doSend(t.dataset.id!, t.dataset.v as DestId); break;
+      case 'exp-claim': this.doClaim(Number(t.dataset.i)); break;
+      case 'type-chart': this.openTypeChart(); break;
+      case 'make-lead': { const id = t.dataset.id!; if (this.p.companions.includes(id)) { this.p.companions = [id, ...this.p.companions.filter((c) => c !== id)]; void this.persist(); sfx.tap(); this.toast(`${SPECIES_BY_ID[id].name} now leads — your battle type is ${TYPES[SPECIES_BY_ID[id].type].label}.`); this.renderResearcher(); } break; }
       case 'entry': this.openEntry(t.dataset.id!); if (t.dataset.scroll) setTimeout(() => this.root.querySelector('#modal .evo-row')?.scrollIntoView({ block: 'center' }), 30); break;
       case 'equip': this.doEquip(t.dataset.id!); break;
       case 'attr': if (spendAttr(this.p, t.dataset.id as Attr)) { sfx.attune(); void this.persist(); this.renderResearcher(); } break;
@@ -394,7 +420,7 @@ export class App {
 
   setView(v: View) {
     this.view = v;
-    for (const id of ['explore', 'battle', 'guide', 'researcher']) {
+    for (const id of ['explore', 'battle', 'guide', 'station', 'researcher']) {
       this.root.querySelector(`#v-${id}`)!.classList.toggle('active', id === v);
       const tb = this.root.querySelector(`#tab-${id}`)!;
       if (id === v) tb.setAttribute('aria-current', 'page'); else tb.removeAttribute('aria-current');
@@ -402,6 +428,7 @@ export class App {
     if (v === 'explore') { this.renderer.resize(); this.refreshSignals(); this.renderBanner(); }
     if (v === 'battle') this.renderBattle();
     if (v === 'guide') this.renderGuide();
+    if (v === 'station') this.renderStation();
     if (v === 'researcher') this.renderResearcher();
     this.renderTop();
   }
@@ -422,6 +449,9 @@ export class App {
     const bt = this.root.querySelector('#tab-battle')!;
     bt.querySelector('.dot')?.remove();
     if (this.p.battle) bt.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Encounter in progress"></i>');
+    const stb = this.root.querySelector('#tab-station')!;
+    stb.querySelector('.dot')?.remove();
+    if (this.stationTodo().total) stb.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Something to do at the Field Station"></i>');
     this.root.querySelector('#attrib')!.innerHTML = this.mapState === 'failed' ? proceduralSource.attributionHtml : this.source.attributionHtml;
   }
 
@@ -831,10 +861,11 @@ export class App {
           ${b.variant ? '<span class="gleam-tag">✦ Gleaming</span>' : ''}</div>
         <div class="foe">
           <div style="flex:1;min-width:0"><div class="row between"><h2 style="font-size:20px">${esc(sp.name)}</h2><span class="stars">${stars(b.difficulty)}</span></div>
-            <div class="row" style="gap:6px"><span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">${typeChip(sp.type, { small: true })}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
             <div style="margin-top:6px" aria-label="Flux ${b.flux} of ${b.maxFlux}"><div class="row between" style="font-size:12px"><span>Flux ${b.flux}/${b.maxFlux}</span><span>band ≤ 50%</span></div><div class="bar flux"><span class="band"></span><i style="width:${fluxPct}%"></i><span class="mark"></span></div></div>
             <div class="row" style="margin-top:6px;font-size:12px">Steady <span class="pips steady">${[0, 1, 2].map((i) => `<i class="${i < b.steady ? 'on' : ''}"></i>`).join('')}</span></div>
             <div class="statuses">${statuses}</div></div></div>
+        ${b.outcome ? '' : this.matchupHtml(b)}
         ${b.outcome ? '' : `<div class="intent k-${it.kind}" aria-live="polite"><span class="ico" aria-hidden="true">${INTENT_ICON[it.kind]}</span><div><small class="muted">Next action</small><div><b>${esc(intentText(it))}</b></div></div></div>
         ${depth > 1 ? `<div class="forecast" aria-label="Forecast">${Array.from({ length: depth - 1 }, (_, i) => `<span>then: ${esc(intentAt(b, i + 1).label)}</span>`).join('')}</div>` : ''}`}
       </div></div><div class="bcol">
@@ -872,10 +903,11 @@ export class App {
     const sts = ['all', 'unknown', 'observed', 'cataloged'] as const;
     const list = SPECIES.filter((s) => {
       const st = this.p.guide[s.id]?.state ?? 'unknown';
-      return (this.guideFilter.hab === 'all' || s.habitat === this.guideFilter.hab) && (this.guideFilter.state === 'all' || st === this.guideFilter.state);
+      return (this.guideFilter.hab === 'all' || s.habitat === this.guideFilter.hab) && (this.guideFilter.state === 'all' || st === this.guideFilter.state) && (this.guideFilter.type === 'all' || s.type === this.guideFilter.type);
     });
     el.innerHTML = `<div class="card"><h2>Field Guide</h2><div class="row guide-stats" style="gap:16px"><span><b>${obs}</b>/${SPECIES.length} observed</span><span><b>${cat}</b>/${SPECIES.length} cataloged</span><span><b>${this.p.totals.captures}</b> captures</span></div></div>
       <div class="filters" role="group" aria-label="Filter by habitat">${habs.map((h) => `<button data-act="gfilter-h" data-v="${h}" aria-pressed="${this.guideFilter.hab === h}">${h === 'all' ? 'All habitats' : HABITAT_LABEL[h]}</button>`).join('')}</div>
+      <div class="filters tfilters" role="group" aria-label="Filter by type"><button data-act="gfilter-t" data-v="all" aria-pressed="${this.guideFilter.type === 'all'}">All types</button>${TYPE_IDS.map((t) => `<button data-act="gfilter-t" data-v="${t}" aria-pressed="${this.guideFilter.type === t}" style="--tc:${TYPES[t].color}">${typeIcon(t, 16)} ${TYPES[t].label}</button>`).join('')}<button class="info" data-act="type-chart" aria-label="Type chart">ⓘ</button></div>
       <div class="filters" role="group" aria-label="Filter by discovery">${sts.map((s) => `<button data-act="gfilter-s" data-v="${s}" aria-pressed="${this.guideFilter.state === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
       <div class="grid">${list.map((s) => {
         const g = this.p.guide[s.id];
@@ -883,7 +915,7 @@ export class App {
         const state = g ? g.state : 'unknown';
         const rl = researchLevel(g?.captures ?? 0);
         const tilt = ((SPECIES.indexOf(s) * 37) % 7 - 3) * 0.6;
-        return `<button class="entry hab-${s.habitat} st-${state} ${g ? '' : 'unknown'}" style="--tilt:${tilt}deg" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}<span class="photo">${creatureSvg(s.id, { silhouette: !g, sketch: state === 'observed' })}</span><b class="${g ? 'hand' : ''}">${g ? esc(s.name) : '???'}</b><small>${g ? (g.state === 'cataloged' ? `×${copiesOf(this.p, s.id)} copies` : 'Sketched') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small>${s.tier >= 3 && s.tier !== 4 || s.evolvedFrom ? rarityChip(s.tier, s.id) : ''}${s.evolution && evolutionChecks(this.p, s.id, this.now(), this.tz).ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready to evolve</span>' : ''}</button>`;
+        return `<button class="entry hab-${s.habitat} st-${state} ${g ? '' : 'unknown'}" style="--tilt:${tilt}deg" data-act="entry" data-id="${s.id}"><span class="no">No.${no}</span>${g?.variants ? '<span class="gl" aria-label="Gleaming seen">✦</span>' : ''}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}<span class="photo">${creatureSvg(s.id, { silhouette: !g, sketch: state === 'observed' })}</span><b class="${g ? 'hand' : ''}">${g ? esc(s.name) : '???'}</b><small>${g ? `<span class="etype">${typeIcon(s.type, 14)}</span>` : ''}${g ? (g.state === 'cataloged' ? `×${copiesOf(this.p, s.id)} copies` : 'Sketched') : 'Unknown'} · ${HABITAT_LABEL[s.habitat]}</small>${s.tier >= 3 && s.tier !== 4 || s.evolvedFrom ? rarityChip(s.tier, s.id) : ''}${s.evolution && evolutionChecks(this.p, s.id, this.now(), this.tz).ok ? '<span class="evo-ready"><i class="ic ic-spark" aria-hidden="true"></i> Ready to evolve</span>' : ''}</button>`;
       }).join('') || '<p class="muted">Nothing matches these filters yet.</p>'}</div>`;
   }
 
@@ -894,12 +926,14 @@ export class App {
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
     this.modal(`<div class="journal"><div class="detail"><div class="portrait photo st-${st}">${creatureSvg(id, { silhouette: !g, sketch: st === 'observed', size: 96 })}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
-      <div class="row" style="flex-wrap:wrap"><span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
+      <div class="row" style="flex-wrap:wrap">${g ? typeChip(s.type, { plain: true }) : ''}<span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
       ${g ? `<p class="hand">${esc(s.blurb)}</p>` : `<p class="muted hand">Not yet observed. Keep your eyes open…</p>`}
       ${st === 'observed' ? '<p class="fine">Only a sketch so far — capture one to fill in the colors.</p>' : ''}
       <h3>Time & place</h3><p class="hand">${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>
       ${s.rareClue && g ? `<p class="hand rumor">Field rumor: ${esc(s.rareClue)}</p>` : ''}
       <h3>Encounter behavior</h3><p class="hand">${g ? esc(s.behavior) : '—'}</p>
+      ${g ? `<h3>Type matchups <button class="info" data-act="type-chart" aria-label="Type chart">ⓘ</button></h3><div class="mrow"><span class="muted">Its hits are strong against</span>${STRONG[s.type].map((t) => typeChip(t, { small: true })).join('')}</div><div class="mrow"><span class="muted">Lead with these to beat it</span>${counters(s.type).map((t) => typeChip(t, { small: true })).join('')}</div>` : ''}
+      ${g && g.captures > 0 ? `<h3>Bond</h3>${this.bondHtml(id)}` : ''}
       <h3>Research</h3><p>Captures: <b>${g?.captures ?? 0}</b> · Copies: <b>${copiesOf(this.p, id)}</b> · Sightings: ${g?.seen ?? 0}${g?.variants ? ` · Gleaming ×${g.variants}` : ''}</p>
       ${g?.variants ? `<div class="row" style="gap:8px">${creatureSvg(id, { size: 64 })}${creatureSvg(id, { size: 64, variant: true })}<span class="muted" style="font-size:13px">Normal and Gleaming</span></div>` : ''}
       <div class="bar xp" aria-label="Research progress"><i style="width:${(rl / 3) * 100}%"></i></div>
@@ -1012,6 +1046,253 @@ export class App {
     </div>`;
   }
 
+  // ------------------------------------------------------------------ field station
+  msgs: string[] = [];
+  day() { return localDay(this.now(), this.tz); }
+
+  /** What is waiting at the station (drives the tab dot and section badges). */
+  stationTodo(): { quiz: number; care: number; exp: number; total: number } {
+    if (!this.p) return { quiz: 0, care: 0, exp: 0, total: 0 };
+    const d = this.day();
+    const st = this.p.station;
+    const quiz = st?.quiz?.day === d ? st.quiz.answers.filter((a) => a === null).length : 3;
+    const owned = SPECIES.some((s) => (this.p.guide[s.id]?.captures ?? 0) > 0);
+    const care = owned ? (st?.care?.day === d ? CHECKUPS_PER_DAY - st.care.checkups.length : CHECKUPS_PER_DAY) : 0;
+    const exp = expeditionsReady(this.p, this.now());
+    return { quiz, care, exp, total: quiz + care + exp };
+  }
+
+  hearts(id: string): string {
+    const n = bondOf(this.p, id);
+    const full = n >= 100 ? 4 : n >= 50 ? 3 : n >= 20 ? 2 : n > 0 ? 1 : 0;
+    return Array.from({ length: 4 }, (_, i) => `<i class="${i < full ? 'on' : ''}">♥</i>`).join('');
+  }
+
+  bondHtml(id: string, compact = false): string {
+    const n = bondOf(this.p, id);
+    const lv = bondLevel(n);
+    const pct = lv.next ? ((n - lv.min) / (lv.next - lv.min)) * 100 : 100;
+    return `<div class="bond ${compact ? 'compact' : ''}"><span class="hearts">${this.hearts(id)}</span><b>${lv.name}</b><span class="bar bondbar" aria-label="Bond ${n} of 100"><i style="width:${pct}%"></i></span><small class="muted">${n}/100${lv.next ? ` · ${lv.next - n} to ${bondLevel(lv.next).name}` : ' · max'}${lv.boost ? ` · +${lv.boost} boost` : ''}</small></div>`;
+  }
+
+  matchupHtml(b: BattleState): string {
+    const lt = leadType(b);
+    const sp = bSpecies(b);
+    if (!lt) return `<div class="matchup none">${typeIcon(sp.type, 18)}<span>It is <b>${TYPES[sp.type].label}</b> type. Equip a companion — your lead's type can hit it harder.</span></div>`;
+    const m = typeMult(b);
+    const word = (x: number) => (x > 1 ? 'strong' : x < 1 ? 'weak' : 'even');
+    return `<div class="matchup a-${word(m.atk)} d-${word(m.def)}"><span class="mt">${typeIcon(lt, 18)}<b>${TYPES[lt].label}</b><i>vs</i>${typeIcon(sp.type, 18)}<b>${TYPES[sp.type].label}</b></span>
+      <span class="mx"><em class="${word(m.atk)}">Your hits ×${m.atk}</em><em class="${m.def > 1 ? 'weak' : m.def < 1 ? 'strong' : 'even'}">Its hits ×${m.def}</em></span></div>`;
+  }
+
+  flushMsgs() { for (const m of this.msgs.splice(0)) this.toast(m, { soft: true }); }
+
+  renderStation() {
+    const el = this.root.querySelector('#v-station');
+    if (!el || !this.p) return;
+    const todo = this.stationTodo();
+    const tabs: { id: NpcId; badge: string; hot: boolean }[] = [
+      { id: 'wren', badge: todo.quiz ? `${todo.quiz} new` : '✓', hot: todo.quiz > 0 },
+      { id: 'mossby', badge: todo.care ? `${todo.care} free` : '✓', hot: todo.care > 0 },
+      { id: 'juno', badge: todo.exp ? `${todo.exp} back!` : `${station(this.p).expeditions.length}/${expeditionSlots(this.p)}`, hot: todo.exp > 0 },
+    ];
+    const tab = this.stationTab;
+    const n = NPCS[tab];
+    const hello = n.hello[(this.day() + tab.length) % n.hello.length];
+    const body = tab === 'wren' ? this.lessonsHtml() : tab === 'mossby' ? this.clinicHtml() : this.expeditionsHtml();
+    el.innerHTML = `<div class="rs st">
+      <header class="rs-head card st-head"><div class="rs-id"><span class="st-logo" aria-hidden="true">${ICONS.station}</span><div class="rs-name"><b>Field Station</b><small class="muted">Learn, care and explore — no catching needed.</small></div></div>
+        <div class="rs-kit"><span class="rs-stat"><i class="ic ic-coin" aria-hidden="true"></i><b>${this.p.coins}</b><small>coins</small></span><span class="rs-stat"><i class="ic ic-residue" aria-hidden="true"></i><b>${this.p.residue}</b><small>Residue</small></span></div></header>
+      <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers">${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
+      <section class="rs-body" role="tabpanel">
+        <div class="card npc-card npc-${tab}">${npcSvg(tab, 96)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
+        ${body}
+      </section></div>`;
+  }
+
+  lessonsHtml(): string {
+    const d = this.day();
+    const qs = quizForDay(d, this.p);
+    const st = quizState(this.p, d);
+    const right = st.answers.filter((a, i) => a !== null && a === qs[i].answer).length;
+    const answered = st.answers.filter((a) => a !== null).length;
+    const qHtml = qs.map((q, i) => {
+      const a = st.answers[i];
+      const done = a !== null;
+      return `<div class="quiz-q ${done ? (a === q.answer ? 'right' : 'wrong') : ''}">
+        <div class="qhead"><span class="qn">${i + 1}</span>${q.species && this.p.guide[q.species] ? creatureSvg(q.species, { size: 48, flat: true }) : q.types ? `<span class="qtypes">${q.types.map((t) => typeIcon(t, 22)).join('')}</span>` : ''}<b>${esc(q.prompt)}</b></div>
+        <div class="qopts">${q.options.map((o, j) => `<button class="qopt ${done && j === q.answer ? 'correct' : ''} ${done && j === a && a !== q.answer ? 'picked' : ''}" data-act="quiz" data-i="${i}" data-c="${j}" ${done ? 'aria-disabled="true" data-why="Already answered — new questions tomorrow"' : ''}>${esc(o)}</button>`).join('')}</div>
+        ${done ? `<p class="qexplain">${a === q.answer ? `<b>Correct!</b> +${QUIZ_XP} XP, +${QUIZ_COINS} coins.` : '<b>Not quite.</b> +5 XP for trying.'} ${esc(q.explain)}</p>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="rs-grid">
+      <div class="card"><div class="req-head"><h2>Today’s lesson</h2><span class="badge">${right}/3 right</span></div>
+        <p class="fine">Three new questions every day. Each right answer: +${QUIZ_XP} XP and +${QUIZ_COINS} coins. Get all three for a Gilded Jar.</p>
+        ${qHtml}
+        ${answered === 3 ? `<p class="note">${right === 3 ? 'Perfect lesson! See you tomorrow, top student.' : 'Lesson finished. New questions tomorrow!'}</p>` : ''}
+        <p class="fine">Lessons passed: ${station(this.p).lessons ?? 0}</p></div>
+      <div class="card"><div class="req-head"><h2>Type chart</h2><button class="info" data-act="type-chart" aria-label="Type chart help">ⓘ</button></div>
+        <p class="fine">Every Lingerling has a type. Your <b>lead companion</b> sets your type in encounters.</p>
+        ${this.typeChartHtml()}</div>
+    </div>`;
+  }
+
+  typeChartHtml(): string {
+    return `<div class="tchart">${TYPE_IDS.map((t) => `<div class="trow">${typeChip(t, { plain: true })}<span class="tarrow" aria-label="beats">➜</span><span class="tbeats">${STRONG[t].map((x) => typeChip(x, { small: true })).join('')}</span></div>`).join('')}</div>`;
+  }
+
+  openTypeChart() {
+    this.modal(`<h2>Type chart</h2>
+      <p>Every Lingerling has one of 11 types. In an encounter, your <b>lead companion</b> (the first one in Researcher → Companions) sets your type.</p>
+      <ul class="help-list"><li><b>Strong</b>: your hits do <b>×1.5</b> Flux damage.</li><li><b>Weak</b>: if its type beats yours, your hits do ×0.75 — and its hits on you do ×1.5.</li><li>No companion equipped? Everything is ×1.</li></ul>
+      ${this.typeChartHtml()}
+      <p class="fine">Tip: before a big encounter, open Companions and tap <b>Make lead</b> on the Lingerling whose type beats your target.</p>
+      <button class="btn wide" data-act="close">Close</button>`);
+  }
+
+  doQuiz(i: number, c: number) {
+    this.msgs = [];
+    const r = answerQuiz(this.p, this.day(), i, c, this.msgs);
+    if (!r.ok) { this.toast(r.why!); return; }
+    if (r.correct) sfx.capture(); else sfx.tap();
+    void this.persist();
+    this.toast(r.correct ? `Correct! +${r.xp} XP, +${r.coins} coins.` : `Not quite — +${r.xp} XP for trying.`);
+    if (r.levels) this.msgs.push(`Level up! You are now level ${this.p.level}.`);
+    this.flushMsgs();
+    this.renderStation();
+    this.renderTop();
+  }
+
+  clinicHtml(): string {
+    const p = this.p;
+    const now = this.now();
+    const d = this.day();
+    const hp = currentHp(p, now), mhp = maxHp(p);
+    const owned = SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0)
+      .sort((a, b) => Number(p.companions.includes(b.id)) - Number(p.companions.includes(a.id)) || bondOf(p, b.id) - bondOf(p, a.id) || a.name.localeCompare(b.name));
+    const shown = this.careAll ? owned : owned.slice(0, 6);
+    const left = checkupsLeft(p, d);
+    return `<div class="rs-grid">
+      <div class="card"><h2>Patch me up</h2>
+        <div class="row between" style="margin:4px 0"><span>Your HP</span><b>${hp}/${mhp}</b></div><div class="bar hp"><i style="width:${(100 * hp) / mhp}%"></i></div>
+        <p class="fine">Free, any time. Also ends the 30-second rest after a defeat.</p>
+        <button class="btn blue" data-act="heal" ${hp >= mhp && now >= p.recoverUntil ? 'aria-disabled="true" data-why="You are already fully healed"' : ''}>Heal me</button></div>
+      <div class="card"><h2>Bond</h2>
+        <p class="fine">Bond is how close you are with each Lingerling. It grows with checkups, treats, expeditions and every encounter you share as companions.</p>
+        <ul class="bond-levels">${BOND_LEVELS.map((l) => `<li><span class="hearts">${Array.from({ length: 4 }, (_, i) => `<i class="${i < BOND_LEVELS.indexOf(l) + 1 ? 'on' : ''}">♥</i>`).join('')}</span><b>${l.name}</b><small>${l.min}+${l.boost ? ` · +${l.boost} team boost` : ''}</small></li>`).join('')}</ul></div>
+    </div>
+    <div class="card"><div class="req-head"><h2>Checkups & treats</h2><span class="badge">${left}/${CHECKUPS_PER_DAY} free checkups</span></div>
+      ${owned.length ? `<div class="care-grid">${shown.map((s) => {
+        const c = canCare(p, s.id);
+        const had = hadCheckup(p, s.id, d);
+        return `<div class="care hab-${s.habitat}"><button class="care-art" data-act="entry" data-id="${s.id}" aria-label="${esc(s.name)} details">${creatureSvg(s.id, { size: 64 })}</button>
+          <div class="care-info"><b>${esc(s.name)}</b>${p.companions.includes(s.id) ? '<small class="chip">Companion</small>' : ''}${this.bondHtml(s.id, true)}
+          <div class="row" style="gap:6px"><button class="btn" data-act="checkup" data-id="${s.id}" ${!c.ok ? `aria-disabled="true" data-why="${esc(c.why!)}"` : had ? 'aria-disabled="true" data-why="Already checked today"' : !left ? 'aria-disabled="true" data-why="No free checkups left — come back tomorrow, or give a treat"' : ''}>${had ? 'Checked ✓' : 'Checkup'}<small>free · Bond +8</small></button>
+          <button class="btn gold" data-act="treat-menu" data-id="${s.id}" ${!c.ok ? `aria-disabled="true" data-why="${esc(c.why!)}"` : ''}>Treat<small>Bond +12–15</small></button></div></div></div>`;
+      }).join('')}</div>
+      ${owned.length > 6 ? `<button class="btn ghost wide" data-act="care-all">${this.careAll ? 'Show fewer' : `Show all ${owned.length}`}</button>` : ''}` : '<p class="muted">Capture a Lingerling first, then bring it here for a checkup.</p>'}
+    </div>`;
+  }
+
+  openTreats(id: string) {
+    const sp = SPECIES_BY_ID[id];
+    this.modal(`<div class="detail">${creatureSvg(id, { size: 80 })}<div><h2>A treat for ${esc(sp.name)}</h2>${this.bondHtml(id, true)}</div></div>
+      ${(Object.keys(TREATS) as TreatId[]).map((t) => { const x = TREATS[t]; const have = x.pay === 'coins' ? this.p.coins : this.p.residue; return `<button class="treat" data-act="treat" data-id="${id}" data-t="${t}" ${have < x.cost ? `aria-disabled="true" data-why="Needs ${x.cost} ${x.pay === 'coins' ? 'coins' : 'Residue'}"` : ''}><i class="ic ic-${x.pay === 'coins' ? 'coin' : 'residue'}" aria-hidden="true"></i><span><b>${x.name}</b><small>${x.text}</small></span><em>${x.cost} ${x.pay === 'coins' ? 'coins' : 'Residue'}<br>Bond +${x.bond}</em></button>`; }).join('')}
+      <button class="btn wide" data-act="close">Close</button>`);
+  }
+
+  doCare(fn: () => { ok: boolean; why?: string; text?: string }) {
+    const r = fn();
+    if (!r.ok) { this.toast(r.why!); return; }
+    sfx.attune();
+    void this.persist();
+    this.toast(r.text!);
+    this.flushMsgs();
+    this.renderStation();
+    this.renderTop();
+  }
+
+  expeditionsHtml(): string {
+    const p = this.p;
+    const now = this.now();
+    const st = station(p);
+    const slots = expeditionSlots(p);
+    const slotHtml = Array.from({ length: slots }, (_, i) => {
+      const e = st.expeditions[i];
+      if (!e) return `<div class="exp-slot empty"><i class="ic ic-team" aria-hidden="true"></i><b>Free slot</b><small class="muted">Pick a place below to send a Lingerling.</small></div>`;
+      const d = DESTS[e.dest];
+      const sp = SPECIES_BY_ID[e.id];
+      const done = now >= e.end;
+      const pct = Math.min(100, (100 * (now - e.start)) / (e.end - e.start));
+      const r = expeditionReward(e);
+      return `<div class="exp-slot ${done ? 'done' : ''}" style="--d1:${d.colors[0]};--d2:${d.colors[1]}">
+        <div class="exp-top">${creatureSvg(e.id, { size: 64, flat: true })}<div><b>${esc(sp.name)}</b><small>${esc(d.name)}${r.match ? ' · <span class="match">type match!</span>' : ''}</small></div></div>
+        <div class="bar exp"><i style="width:${pct}%"></i></div>
+        ${done ? `<button class="btn primary wide" data-act="exp-claim" data-i="${i}">Claim rewards</button>` : `<small class="muted">Back in ${fmtLong(e.end - now)} · about ${r.coins} coins, ${r.residue} Residue${r.jars ? ', a Field Jar' : ''}</small>`}
+      </div>`;
+    }).join('');
+    const destHtml = DEST_IDS.map((id) => {
+      const d = DESTS[id];
+      const locked = p.level < d.level;
+      return `<button class="dest" style="--d1:${d.colors[0]};--d2:${d.colors[1]}" data-act="exp-dest" data-v="${id}" ${locked ? `aria-disabled="true" data-why="Reach level ${d.level} to explore ${esc(d.name)}"` : st.expeditions.length >= slots ? 'aria-disabled="true" data-why="All expedition slots are busy — wait for one to come back"' : ''}>
+        <span class="dest-name"><b>${esc(d.name)}</b><em>${d.minutes >= 60 ? `${d.minutes / 60} h` : `${d.minutes} min`}</em></span>
+        <small>${esc(d.blurb)}</small>
+        <span class="dest-types">${d.types.map((t) => typeChip(t, { small: true })).join('')}</span>
+        <span class="dest-loot"><i class="ic ic-coin" aria-hidden="true"></i> ${d.coins}+ <i class="ic ic-residue" aria-hidden="true"></i> ${d.residue}+${d.minutes >= 120 ? ' <i class="ic ic-jar" aria-hidden="true"></i> 1' : ''}</span>
+        ${locked ? `<span class="lock">Level ${d.level}</span>` : ''}</button>`;
+    }).join('');
+    return `<div class="card"><div class="req-head"><h2>Out exploring</h2><span class="badge">${st.expeditions.length}/${slots}</span></div><div class="exp-slots">${slotHtml}</div>
+        <p class="fine">Expeditions run in real time — even with the app closed. ${slots < 3 ? 'A third slot opens at level 6.' : ''}</p></div>
+      <div class="card"><h2>Where to?</h2>
+        <p class="fine">Send a Lingerling that isn't a companion. If its type matches the place, it brings back <b>×1.5 coins</b>, extra Residue and a better chance to make a new friend — a Lingerling that joins your collection!</p>
+        <div class="dests">${destHtml}</div>
+        <p class="fine">Trips taken: ${st.trips ?? 0}</p></div>`;
+  }
+
+  openExpPicker(dest: DestId) {
+    const d = DESTS[dest];
+    const p = this.p;
+    const cand = SPECIES.filter((s) => (p.guide[s.id]?.captures ?? 0) > 0)
+      .map((s) => ({ s, c: canSend(p, s.id, dest), r: expeditionReward({ dest, id: s.id, start: 0, end: 0, seed: 1 }) }))
+      .sort((a, b) => Number(b.c.ok) - Number(a.c.ok) || Number(b.r.match) - Number(a.r.match) || b.r.coins - a.r.coins);
+    this.modal(`<h2>${esc(d.name)}</h2><p class="fine">${esc(d.blurb)} Takes ${d.minutes >= 60 ? `${d.minutes / 60} hour${d.minutes > 60 ? 's' : ''}` : `${d.minutes} minutes`}. Best types: ${d.types.map((t) => typeChip(t, { small: true })).join(' ')}</p>
+      ${cand.length ? `<div class="pick-list">${cand.map(({ s, c, r }) => `<button class="pick ${r.match ? 'match' : ''}" data-act="exp-send" data-id="${s.id}" data-v="${dest}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${creatureSvg(s.id, { size: 48, flat: true })}<span><b>${esc(s.name)}</b><small>${typeIcon(s.type, 14)} ${TYPES[s.type].label}${r.match ? ' · <span class="match">type match ×1.5</span>' : ''}</small></span><em>${c.ok ? `~${r.coins} coins` : esc(c.why!)}</em></button>`).join('')}</div>` : '<p class="muted">Capture a Lingerling first.</p>'}
+      <button class="btn wide" data-act="close">Cancel</button>`);
+  }
+
+  doSend(id: string, dest: DestId) {
+    const r = sendExpedition(this.p, id, dest, this.now());
+    if (!r.ok) { this.toast(r.why!); return; }
+    sfx.tap();
+    void this.persist();
+    this.closeModal();
+    this.toast(`${SPECIES_BY_ID[id].name} sets off for ${DESTS[dest].name}!`);
+    this.renderStation();
+    this.renderTop();
+  }
+
+  doClaim(i: number) {
+    const e = station(this.p).expeditions[i];
+    if (!e) return;
+    this.msgs = [];
+    const r = claimExpedition(this.p, i, this.now(), this.msgs);
+    if (!r.ok) { this.toast(r.why!); return; }
+    const w = r.reward!;
+    sfx.levelUp();
+    void this.persist();
+    const sp = SPECIES_BY_ID[e.id];
+    const f = w.find ? SPECIES_BY_ID[w.find] : null;
+    this.modal(`<div class="exp-result"><div class="row" style="gap:8px;justify-content:center">${creatureSvg(e.id, { size: 96 })}${f ? `<span class="plus">+</span>${creatureSvg(f.id, { size: 96, aura: true })}` : ''}</div>
+      <h2>${esc(sp.name)} is back from ${esc(DESTS[e.dest].name)}!</h2>
+      <div class="loot"><span><i class="ic ic-coin" aria-hidden="true"></i> +${w.coins}</span><span><i class="ic ic-residue" aria-hidden="true"></i> +${w.residue}</span>${w.jars ? `<span><i class="ic ic-jar" aria-hidden="true"></i> +${w.jars}</span>` : ''}<span class="hearts"><i class="on">♥</i></span> Bond +${w.bond}</div>
+      ${w.match ? '<p class="note">Type match bonus: ×1.5 coins and +1 Residue.</p>' : ''}
+      ${f ? `<p class="note good">${r.newFind ? '<b>New Lingerling!</b> ' : ''}${esc(f.name)} followed ${esc(sp.name)} home and joined your collection${r.newFind ? '' : ' (+1 copy)'}.</p>` : ''}
+      <button class="btn primary wide" data-act="close">Great!</button></div>`);
+    this.flushMsgs();
+    this.renderStation();
+    this.renderTop();
+  }
+
   /** Researcher → Lingerlings: your caught Lingerlings as a 3×3 grid of cards, paged. */
   lingerlingsHtml(): string {
     const p = this.p;
@@ -1028,14 +1309,15 @@ export class App {
       <div class="lgrid">${pageItems.map((s) => {
         const g = p.guide[s.id];
         const eq = p.companions.includes(s.id);
-        const b = companionBoost(s.id, p.guide);
+        const b = companionBoost(s.id, p.guide, p.bond);
         const ready = s.evolution && evolutionChecks(p, s.id, this.now(), this.tz).ok;
         return `<button class="lcard hab-${s.habitat} ${eq ? 'eq' : ''}" data-act="entry" data-id="${s.id}" aria-label="${esc(s.name)}${eq ? ', equipped' : ''}">
           ${eq ? '<span class="eq-ribbon">Equipped</span>' : ''}${ready ? '<span class="evo-dot" title="Ready to evolve"><i class="ic ic-spark"></i></span>' : ''}
           <span class="lart h-bg-${s.habitat}">${creatureSvg(s.id, { size: 84, variant: !!g?.variants && false })}</span>
           <b>${esc(s.name)}</b>
-          <span class="lmeta">${rarityChip(s.tier, s.id)}<small>×${copiesOf(p, s.id)}</small></span>
-          ${b ? `<small class="lboost">+${b.amount} ${BOOST_LABEL[b.stat]}</small>` : ''}
+          <span class="lmeta">${typeIcon(s.type, 16)}${rarityChip(s.tier, s.id)}<small>×${copiesOf(p, s.id)}</small></span>
+          ${onExpedition(p, s.id) ? '<small class="laway">Exploring</small>' : b ? `<small class="lboost">+${b.amount} ${BOOST_LABEL[b.stat]}</small>` : ''}
+          ${bondOf(p, s.id) ? `<span class="hearts" aria-label="Bond ${bondOf(p, s.id)}">${this.hearts(s.id)}</span>` : ''}
         </button>`;
       }).join('')}${Array.from({ length: per - pageItems.length }, () => '<span class="lcard empty" aria-hidden="true"><i class="ic ic-lingerling"></i></span>').join('')}</div>
     </div>`;
@@ -1044,18 +1326,19 @@ export class App {
   /** Researcher → Companions: your team, what each one boosts, and the totals. */
   teamHtml(): string {
     const p = this.p;
-    const t = teamBonus(p.companions, p.guide);
+    const t = teamBonus(p.companions, p.guide, p.bond);
     const icon: Record<string, string> = { power: 'ap', perception: 'spark', resolve: 'gilded', focus: 'residue' };
     const slot = (i: number) => {
       const id = p.companions[i];
       if (!id) return `<div class="tslot empty"><span class="tslot-art"><i class="ic ic-team"></i></span><b>Empty slot</b><small class="muted">Equip a Lingerling to gain its ability and a stat boost.</small><button class="btn blue" data-act="rtab" data-v="lingerlings">Choose a Lingerling</button></div>`;
       const sp = SPECIES_BY_ID[id];
-      const b = companionBoost(id, p.guide);
-      return `<div class="tslot hab-${sp.habitat}"><span class="tslot-art h-bg-${sp.habitat}">${creatureSvg(id, { size: 104, aura: true })}</span>
-        <b>${esc(sp.name)}</b><span class="lmeta">${rarityChip(sp.tier, id)}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span></span>
+      const b = companionBoost(id, p.guide, p.bond);
+      return `<div class="tslot hab-${sp.habitat}">${i === 0 ? '<span class="lead-tag">Lead · sets your battle type</span>' : ''}<span class="tslot-art h-bg-${sp.habitat}">${creatureSvg(id, { size: 104, aura: true })}</span>
+        <b>${esc(sp.name)}</b><span class="lmeta">${typeChip(sp.type, { small: true })}${rarityChip(sp.tier, id)}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span></span>
+        <div class="tbond">${this.bondHtml(id, true)}</div>
         ${b ? `<div class="boost-chip"><i class="ic ic-${icon[b.stat]}" aria-hidden="true"></i> +${b.amount} ${BOOST_LABEL[b.stat]}<small>${b.parts.join(' · ')}</small></div>` : ''}
         <p class="tslot-ab"><b>${esc(sp.companion.name)}</b> — ${esc(sp.companion.text)} <span class="muted">(cooldown ${sp.companion.cooldown})</span></p>
-        <div class="row" style="gap:6px"><button class="btn" data-act="entry" data-id="${id}">Details</button><button class="btn ghost" data-act="equip" data-id="${id}">Unequip</button></div></div>`;
+        <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:center">${i > 0 ? `<button class="btn blue" data-act="make-lead" data-id="${id}">Make lead</button>` : ''}<button class="btn" data-act="entry" data-id="${id}">Details</button><button class="btn ghost" data-act="equip" data-id="${id}">Unequip</button></div></div>`;
     };
     const baseHp = 30 + 6 * p.attrs.resolve + 3 * (p.level - 1);
     const baseFocus = 6 + Math.floor(p.attrs.perception / 2);
@@ -1083,7 +1366,8 @@ export class App {
           <li><span class="chip h-green">Green</span> <i class="ic ic-gilded"></i> +Resolve (HP and Brace)</li>
           <li><span class="chip h-water">Water</span> <i class="ic ic-residue"></i> +Max Focus</li>
         </ul>
-        <p class="fine">Common and Uncommon give +1, Rare and Evolved +2, Ultra Rare and Legendary +3. A mastered Lingerling (5+ captures) adds +1. Two companions from the same habitat earn a +1 pair bonus.</p></div>
+        <p class="fine">Common and Uncommon give +1, Rare and Evolved +2, Ultra Rare and Legendary +3. A mastered Lingerling (5+ captures) adds +1. Bond: Close +1, Best friends +2 (raise it at Dr. Mossby’s clinic). Two companions from the same habitat earn a +1 pair bonus.</p>
+        <p class="fine"><b>Your lead</b> (the first companion) sets your type in encounters: ×1.5 against types it beats, ×0.75 against types that resist it. <button class="linkbtn" data-act="type-chart">See the type chart</button></p></div>
       </div>`;
   }
 
@@ -1170,6 +1454,11 @@ export class App {
     const r = this.p.requests?.list[i];
     if (!r) return;
     this.closeModal();
+    if (r.kind === 'quiz' || r.kind === 'care' || r.kind === 'expedition') {
+      this.stationTab = r.kind === 'quiz' ? 'wren' : r.kind === 'care' ? 'mossby' : 'juno';
+      this.setView('station');
+      return;
+    }
     this.setView('explore');
     this.sheetOpen = true;
     if (r.kind === 'survey') {
@@ -1410,4 +1699,9 @@ function fmtDist(m: number) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' :
 
 async function geoPermission(): Promise<PermissionState | 'unknown'> {
   try { return (await navigator.permissions.query({ name: 'geolocation' as PermissionName })).state; } catch { return 'unknown'; }
+}
+
+function fmtLong(ms: number): string {
+  const m = Math.max(1, Math.ceil(ms / 60_000));
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }

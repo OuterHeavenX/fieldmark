@@ -8,6 +8,7 @@ import { preview } from 'vite';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 
 const OUT = new URL('./out/', import.meta.url).pathname;
+const WATER_N = 15; // water-habitat species in the roster
 mkdirSync(OUT, { recursive: true });
 let server = null;
 let BASE = process.argv[2];
@@ -121,16 +122,16 @@ try {
     await page.click('#tab-guide');
     await page.waitForSelector('.entry');
     const gtxt = await page.textContent('#v-guide');
-    check('Field Guide shows totals and the new entry', /1<\/b>\/53/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
+    check('Field Guide shows totals and the new entry', /1<\/b>\/80/.test(await page.innerHTML('#v-guide')) && /Porchlight Moth/.test(gtxt));
     await page.screenshot({ path: OUT + '06-field-guide.png' });
     await page.click('[data-act="gfilter-s"][data-v="unknown"]');
-    const sketch = await page.evaluate(() => { const a = window.__fm; const prevF = { ...a.guideFilter }; const had = a.p.guide['crosswalk-choir']; if (!had) a.p.guide['crosswalk-choir'] = { state: 'observed', seen: 1, captures: 0, firstSeen: 1 }; a.guideFilter = { hab: 'all', state: 'all' }; a.renderGuide(); const card = document.querySelector('.entry[data-id="crosswalk-choir"]'); const ok = !!card && card.classList.contains('st-observed') && /id="sk-/.test(card.innerHTML); if (!had) delete a.p.guide['crosswalk-choir']; a.guideFilter = prevF; a.renderGuide(); return ok; });
+    const sketch = await page.evaluate(() => { const a = window.__fm; const prevF = { ...a.guideFilter }; const had = a.p.guide['crosswalk-choir']; if (!had) a.p.guide['crosswalk-choir'] = { state: 'observed', seen: 1, captures: 0, firstSeen: 1 }; a.guideFilter = { hab: 'all', state: 'all', type: 'all' }; a.renderGuide(); const card = document.querySelector('.entry[data-id="crosswalk-choir"]'); const ok = !!card && card.classList.contains('st-observed') && /id="sk-/.test(card.innerHTML); if (!had) delete a.p.guide['crosswalk-choir']; a.guideFilter = prevF; a.renderGuide(); return ok; });
     check('journal Field Guide shows observed Lingerlings as pencil sketches', sketch);
     check('map palette follows the time of day', ['dawn', 'day', 'dusk', 'night'].includes(await page.evaluate(() => window.__fm.renderer.phase)));
-    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 52);
+    check('Field Guide filters by discovery state', (await page.$$('.entry')).length === 79);
     await page.click('[data-act="gfilter-s"][data-v="all"]');
     await page.click('[data-act="gfilter-h"][data-v="water"]');
-    check('Field Guide filters by habitat', (await page.$$('.entry')).length === 11);
+    check('Field Guide filters by habitat', (await page.$$('.entry')).length === WATER_N);
     await page.click('[data-act="gfilter-h"][data-v="all"]');
     await page.click('[data-act="entry"][data-id="porchlight-moth"]');
     await page.waitForSelector('#modal .panel');
@@ -509,6 +510,62 @@ try {
     await page.waitForTimeout(6000);
     await page.screenshot({ path: OUT + '27-chapter-ending.png' });
     await page.click('#modal [data-act="result-map"]');
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 9. Expansion: types, Field Station (lessons, clinic, expeditions)
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(BASE);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    check('five tabs including the Field Station', (await page.$$('.tabbar button')).length === 5 && !!(await page.$('#tab-station')));
+    await page.evaluate(() => { const a = window.__fm; ['porchlight-moth', 'fizzfin', 'kitewisp', 'cobblecub', 'curbsprout', 'candlewick'].forEach((id) => { a.p.guide[id] = { state: 'cataloged', seen: 1, captures: 1, firstSeen: 1, copies: 1 }; }); a.p.companions = ['fizzfin']; a.closeModal(); });
+    await page.click('#tab-station');
+    check('Station opens on Professor Wren with three questions', (await page.$$('#v-station .quiz-q')).length === 3 && /Professor Wren/.test(await page.textContent('#v-station .npc-card')));
+    const coins0 = await page.evaluate(() => window.__fm.p.coins);
+    await page.evaluate(() => { const a = window.__fm; a.doQuiz(0, -1); });
+    check('a wrong lesson answer explains and still gives XP', /Not quite/.test(await page.textContent('#v-station .quiz-q')) && (await page.evaluate(() => window.__fm.p.xp)) >= 5);
+    await page.click('#v-station .quiz-q >> nth=1 >> .qopt >> nth=0');
+    check('lesson answers lock after one try', (await page.$$('#v-station .quiz-q .qexplain')).length >= 2);
+    await page.screenshot({ path: OUT + '28-station-lessons.png' });
+    await page.click('[data-act="stab"][data-v="mossby"]');
+    await page.click('#v-station [data-act="checkup"] >> nth=0');
+    check('a clinic checkup raises Bond', (await page.evaluate(() => Object.values(window.__fm.p.bond).reduce((a, b) => a + b, 0))) >= 8);
+    await page.click('#v-station [data-act="treat-menu"] >> nth=0');
+    await page.click('#modal [data-act="treat"][data-t="berry"]');
+    check('a treat costs coins and raises Bond more', (await page.evaluate(() => window.__fm.p.coins)) < coins0 + 15 && (await page.evaluate(() => Math.max(...Object.values(window.__fm.p.bond)))) >= 23);
+    await page.screenshot({ path: OUT + '29-station-clinic.png' });
+    await page.click('[data-act="stab"][data-v="juno"]');
+    await page.click('#v-station [data-act="exp-dest"][data-v="meadow"]');
+    const eqDisabled = await page.$eval('#modal [data-act="exp-send"][data-id="fizzfin"]', (b) => b.getAttribute('aria-disabled'));
+    check('companions cannot be sent on expeditions', eqDisabled === 'true');
+    await page.click('#modal [data-act="exp-send"][data-id="kitewisp"]');
+    check('an expedition starts with a timer', /Back in/.test(await page.textContent('#v-station .exp-slot')));
+    await page.evaluate(() => { const a = window.__fm; a.p.station.expeditions[0].end = Date.now() - 1000; a.renderStation(); });
+    const c1 = await page.evaluate(() => window.__fm.p.coins);
+    await page.click('#v-station [data-act="exp-claim"]');
+    check('claiming an expedition pays coins and shows the haul', (await page.evaluate(() => window.__fm.p.coins)) > c1 && /is back from/.test(await page.textContent('#modal')));
+    await page.screenshot({ path: OUT + '30-station-expedition.png' });
+    await page.click('#modal [data-act="close"]');
+    const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return JSON.stringify(r); });
+    check('station data saves with no location fields', /"station"/.test(saved) && /"bond"/.test(saved) && !/"(lat|lon|latitude|longitude|cellKey)"/.test(saved));
+    // battle shows the type matchup
+    await page.click('#tab-explore');
+    await page.click('.list .sig');
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle .matchup');
+    check('encounters show the type matchup for your lead', /vs/.test(await page.textContent('#v-battle .matchup')) && !!(await page.$('#v-battle .tchip')));
+    await page.click('#tab-guide');
+    await page.click('[data-act="gfilter-t"][data-v="ember"]');
+    const ember = await page.$$eval('#v-guide .grid .entry', (els) => els.length);
+    check('Field Guide filters by type', ember >= 4 && ember < 20, String(ember));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check('no horizontal overflow with the type filters', !overflow);
+    check('no script errors in the expansion screens', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 } catch (e) {

@@ -60,6 +60,10 @@ export interface Profile {
   /** In-game currency (no real money) and shop limits */
   coins: number;
   lastThermosDay: number;
+  /** Bond with each Lingerling, 0–100 (see station.ts) */
+  bond?: Record<string, number>;
+  /** Field Station: lessons, clinic care, expeditions */
+  station?: import('./station').StationState;
 }
 
 export const BASE_ABILITIES: AbilityId[] = ['probe', 'brace', 'attune', 'bind'];
@@ -80,6 +84,7 @@ export function newProfile(mode: Mode, now: number): Profile {
     chapter: { step: 0, clues: 0, a1: false, a2: 0, a3: false, echoes: 0, completedAt: null },
     surveys: [], lastSurveyAt: 0, battle: null, nonce: 1, demoPos: { x: 0, y: 0 }, totals: { captures: 0, battles: 0 },
     ap: 10, apAt: now, jars: 5, gilded: 0, residue: 0, lastRestockDay: -1, coins: 50, lastThermosDay: -1,
+    bond: {}, station: { expeditions: [] },
   };
   p.hp = maxHp(p);
   return p;
@@ -87,11 +92,11 @@ export function newProfile(mode: Mode, now: number): Profile {
 
 /** Battle stats = attributes + companion team boosts (see companions.ts). */
 export function snapshot(p: Profile): PlayerSnapshot {
-  const t = teamBonus(p.companions, p.guide);
+  const t = teamBonus(p.companions, p.guide, p.bond);
   return { level: p.level, power: p.attrs.power + t.power, perception: p.attrs.perception + t.perception, resolve: p.attrs.resolve + t.resolve, bonusFocus: t.focus, unlocked: [...p.unlocked] };
 }
-export function maxHp(p: Profile): number { return 30 + 6 * (p.attrs.resolve + teamBonus(p.companions, p.guide).resolve) + 3 * (p.level - 1); }
-export function maxFocus(p: Profile): number { const t = teamBonus(p.companions, p.guide); return 6 + Math.floor((p.attrs.perception + t.perception) / 2) + t.focus; }
+export function maxHp(p: Profile): number { return 30 + 6 * (p.attrs.resolve + teamBonus(p.companions, p.guide, p.bond).resolve) + 3 * (p.level - 1); }
+export function maxFocus(p: Profile): number { const t = teamBonus(p.companions, p.guide, p.bond); return 6 + Math.floor((p.attrs.perception + t.perception) / 2) + t.focus; }
 export function xpToNext(level: number): number { return 30 + 20 * level; }
 
 /** HP regenerates outside battle: 1 HP / 4 s; after defeat a 30 s recovery. */
@@ -165,6 +170,7 @@ export function equip(p: Profile, speciesId: string): { ok: boolean; why?: strin
     p.companions = p.companions.filter((c) => c !== speciesId);
     return { ok: true };
   }
+  if (p.station?.expeditions?.some((e) => e.id === speciesId)) return { ok: false, why: 'Away on an expedition' };
   if (p.companions.length >= 2) return { ok: false, why: 'Two companions max — unequip one first' };
   p.companions.push(speciesId);
   return { ok: true };

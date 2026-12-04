@@ -7,6 +7,7 @@ import { type Profile, addXp, captureXp, claimKey, maxHp, observe } from './prof
 import { SPECIES_BY_ID } from '../data/species';
 import { apMax, coinsForCapture, coinsForDisperse, residueFor } from './economy';
 import { trackBattle } from './requests';
+import { bondFromBattle } from './station';
 
 export interface ChapterLead { id: string; speciesId: string; difficulty: 1 | 2 | 3; guided: boolean; clue: string }
 
@@ -107,6 +108,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   if (typeof b.gilded === 'number') p.gilded = Math.max(0, b.gilded);
   const done = (res: BattleResult) => {
     trackBattle(p, b, res.messages);
+    bondFromBattle(p, b, res.messages);
     if (res.levels > 0) {
       p.ap = Math.max(p.ap, apMax(p)); p.apAt = now;
       res.coins += 25 * res.levels;
