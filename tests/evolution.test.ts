@@ -174,3 +174,16 @@ describe('Evolution requirement help', () => {
     expect(evolutionHelp(p, 'porchlight-moth', 'phase', DAY, 0).status).toBe('Opens in 5h 0m (your local time).');
   });
 });
+
+describe('habitat requests accept the matching type', () => {
+  it('a Tide fish living in an urban fountain counts as a Water Lingerling', async () => {
+    const { matchesHabitat } = await import('../src/game/requests');
+    const { SPECIES_BY_ID } = await import('../src/data/species');
+    expect(matchesHabitat(SPECIES_BY_ID['fizzfin'], 'water')).toBe(true);
+    expect(matchesHabitat(SPECIES_BY_ID['coinkoi'], 'water')).toBe(true);
+    expect(matchesHabitat(SPECIES_BY_ID['lampcrane'], 'water')).toBe(true); // lives by water
+    expect(matchesHabitat(SPECIES_BY_ID['candlewick'], 'water')).toBe(false);
+    expect(matchesHabitat(SPECIES_BY_ID['curbsprout'], 'green')).toBe(true);
+    expect(matchesHabitat(SPECIES_BY_ID['fizzfin'], 'urban')).toBe(true);
+  });
+});

@@ -875,7 +875,7 @@ export class App {
           ${b.variant ? '<span class="gleam-tag">✦ Gleaming</span>' : ''}</div>
         <div class="foe">
           <div style="flex:1;min-width:0"><div class="row between"><h2 style="font-size:20px">${esc(sp.name)}</h2><span class="stars">${stars(b.difficulty)}</span></div>
-            <div class="row" style="gap:6px;flex-wrap:wrap">${typeChip(sp.type, { small: true })}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap">${typeChip(sp.type, { small: true })}<span class="chip h-${sp.habitat}" title="Habitat: where it lives">${HABITAT_LABEL[sp.habitat]} habitat</span><span class="muted" style="font-size:13px">${inBand(b) ? '<b style="color:var(--good)">In capture band</b>' : 'Volatile'}</span></div>
             <div style="margin-top:6px" aria-label="Flux ${b.flux} of ${b.maxFlux}"><div class="row between" style="font-size:12px"><span>Flux ${b.flux}/${b.maxFlux}</span><span>band ≤ 50%</span></div><div class="bar flux"><span class="band"></span><i style="width:${fluxPct}%"></i><span class="mark"></span></div></div>
             <div class="row" style="margin-top:6px;font-size:12px">Steady <span class="pips steady">${[0, 1, 2].map((i) => `<i class="${i < b.steady ? 'on' : ''}"></i>`).join('')}</span></div>
             <div class="statuses">${statuses}</div></div></div>
@@ -940,7 +940,7 @@ export class App {
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
     this.modal(`<div class="journal"><div class="detail"><div class="portrait photo st-${st}">${creatureSvg(id, { silhouette: !g, sketch: st === 'observed', size: 96, live: true })}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
-      <div class="row" style="flex-wrap:wrap">${g ? typeChip(s.type, { plain: true }) : ''}<span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
+      <div class="row" style="flex-wrap:wrap">${g ? typeChip(s.type, { plain: true }) : ''}<span class="chip h-${s.habitat}" title="Habitat: where it lives">Lives: ${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
       ${g ? `<p class="hand">${esc(s.blurb)}</p>` : `<p class="muted hand">Not yet observed. Keep your eyes open…</p>`}
       ${st === 'observed' ? '<p class="fine">Only a sketch so far — capture one to fill in the colors.</p>' : ''}
       <h3>Time & place</h3><p class="hand">${esc(g ? s.timeClue : (s.rareClue ?? s.timeClue))}</p>

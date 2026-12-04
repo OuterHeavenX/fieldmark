@@ -5,6 +5,13 @@
 import { fnv1a, mulberry32 } from '../shared/core';
 import { SPECIES_BY_ID, type Habitat } from '../data/species';
 import type { BattleState } from './battle';
+import type { ElemType } from '../data/types';
+
+/** A habitat request also accepts the matching type: a Tide (water) fish in a city fountain is still a Water Lingerling. */
+export const HABITAT_TYPE: Partial<Record<Habitat, ElemType>> = { water: 'tide', green: 'leaf' };
+export function matchesHabitat(sp: { habitat: Habitat; type: ElemType }, h: Habitat): boolean {
+  return sp.habitat === h || HABITAT_TYPE[h] === sp.type;
+}
 import type { Profile } from './profile';
 
 export type RequestKind = 'capture' | 'capture-habitat' | 'capture-uncommon' | 'disperse' | 'brace' | 'companion' | 'survey' | 'quiz' | 'care' | 'expedition';
@@ -68,7 +75,7 @@ export function trackBattle(p: Profile, b: BattleState, messages: string[]) {
   bump(p, (r) => {
     switch (r.kind) {
       case 'capture': return b.outcome === 'captured' ? 1 : 0;
-      case 'capture-habitat': return b.outcome === 'captured' && sp.habitat === r.habitat ? 1 : 0;
+      case 'capture-habitat': return b.outcome === 'captured' && !!r.habitat && matchesHabitat(sp, r.habitat) ? 1 : 0;
       case 'capture-uncommon': return b.outcome === 'captured' && sp.tier >= 2 && sp.tier !== 4 ? 1 : 0;
       case 'disperse': return b.outcome === 'dispersed' ? 1 : 0;
       case 'brace': return b.stats.bracedReleases;
@@ -111,7 +118,7 @@ export function requestHelp(r: Request): RequestHelp {
       const name = h[0].toUpperCase() + h.slice(1);
       return {
         title: r.text, go: `Find a ${name} signal`,
-        what: `Capture one Lingerling whose habitat is ${name}. Every Lingerling belongs to a habitat; ${name} ones gather around ${HAB_WHERE[h]}.`,
+        what: `Capture one Lingerling whose habitat is ${name}${HABITAT_TYPE[h] ? ` — or any ${h === 'water' ? 'Tide (water)' : 'Leaf (grass)'}-type Lingerling, wherever it lives` : ''}. Every Lingerling belongs to a habitat; ${name} ones gather around ${HAB_WHERE[h]}.`,
         how: [`Look for ${name}-colored markers on the map, or check the habitat chip when you tap a signal.`, `Not seeing any? Walk toward ${HAB_WHERE[h].split(' (')[0]}, or tap Survey here — surveys near the right terrain pull in matching leads.`, 'Begin the encounter, bring it into the capture band, and Bind.'],
         tip: 'Habitat comes from the real map around you. In Demo, Marrow Bend has a river (water), a park (green) and a rail line (transit).',
       };
