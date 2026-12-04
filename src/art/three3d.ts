@@ -269,8 +269,9 @@ function frame(now: number) {
     if (!v.canvas.isConnected) { if (t0 - (v.goneAt ??= t0) > 1500) views.delete(v); continue; }
     v.goneAt = undefined;
     const r = v.canvas.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
-    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (r.bottom < 0 || r.top > innerHeight) continue;
+    if (v.canvas.clientWidth < 2) continue;
+    const w = Math.round((v.canvas.clientWidth || r.width) * dpr), h = Math.round((v.canvas.clientHeight || r.height) * dpr);
     if (v.canvas.width !== w || v.canvas.height !== h) { v.canvas.width = w; v.canvas.height = h; }
     live.push({ v, w, h });
   }
@@ -303,10 +304,19 @@ function kick() { if (!raf && running) raf = requestAnimationFrame(frame); }
 const queue: HTMLElement[] = [];
 let pumping = false;
 
+/** Layout size of the placeholder. Uses computed sizes, not getBoundingClientRect, which shrinks while a
+ *  pop-in / scale animation is running (result cards, modals) and would bake in a tiny model. */
 function hostSize(host: HTMLElement): number {
+  if (!host.getClientRects().length) return 0; // not rendered yet
   const svg = host.querySelector('svg');
-  const r = (svg ?? host).getBoundingClientRect();
-  return Math.round(Math.max(r.width, r.height)) || 0;
+  if (svg) {
+    const cs = getComputedStyle(svg);
+    const w = parseFloat(cs.width), h = parseFloat(cs.height);
+    if (w > 0 && h > 0) return Math.round(Math.max(w, h));
+    const a = Number(svg.getAttribute('width')) || 0;
+    if (a) return a;
+  }
+  return Math.max(host.offsetWidth, host.offsetHeight) || 0;
 }
 
 function upgrade(host: HTMLElement): boolean {

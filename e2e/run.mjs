@@ -110,6 +110,10 @@ try {
     await page.waitForSelector('#modal .panel');
     const res = await page.textContent('#modal .panel');
     check('capture result shows Field Guide entry + XP', /Cataloged!/.test(res) && /\+\d+ XP/.test(res));
+    await page.waitForSelector('#modal .result-hero canvas.c3d-live', { timeout: 20000 });
+    await page.waitForTimeout(700);
+    const heroW = await page.$eval('#modal .result-hero canvas.c3d-live', (c) => ({ css: c.clientWidth, px: c.width }));
+    check('catch result shows a full-size 3D Lingerling (not shrunk by the pop-in)', heroW.css >= 110 && heroW.px >= 110, JSON.stringify(heroW));
     await page.screenshot({ path: OUT + '05-capture-result.png' });
     const xp = await page.evaluate(() => ({ xp: window.__fm.p.xp, level: window.__fm.p.level, sp: window.__fm.p.skillPoints, g: window.__fm.p.guide['porchlight-moth'] }));
     check('player XP gained and guide entry cataloged', (xp.xp > 0 || xp.level > 1) && xp.g.state === 'cataloged', JSON.stringify(xp));
