@@ -813,3 +813,36 @@ canvas.c3d-live:active { cursor: grabbing; }
 .result-hero .c3d { position: relative; z-index: 1; animation: pop .5s cubic-bezier(.3,1.6,.6,1) both; }
 .rm .c3d, .rm .c3d::before { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .rm-auto .c3d, .rm-auto .c3d::before { animation: none !important; } }
+
+/* ---------- Expedition return: victory screen ---------- */
+.exp-win { position: relative; }
+.exp-ribbon { margin-bottom: 6px; overflow: visible; }
+.exp-ribbon .ribbon { background: linear-gradient(#ffd45a, #f0a42a); color: #4a2a00; text-shadow: 0 1px 0 #fff6c8; font-size: clamp(15px, 4.6vw, 22px); padding: 8px clamp(12px, 4vw, 26px); white-space: nowrap; }
+.exp-ribbon .ribbon::before, .exp-ribbon .ribbon::after { background: #c9821c; }
+.exp-ribbon .confetti { inset: -10px -20px -170px; z-index: 3; }
+.exp-hero { position: relative; height: 190px; margin: 4px 0 10px; border: 2px solid var(--ink); border-radius: 18px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #fffbe8 0%, var(--d0) 55%, var(--d1) 100%); box-shadow: 0 3px 0 var(--ink), inset 0 -24px 40px rgba(0,0,0,.12); }
+.exp-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.38) 0 9deg, transparent 9deg 22deg); animation: auraSpin 18s linear infinite; }
+.exp-figs { position: relative; z-index: 2; display: flex; align-items: center; gap: 4px; animation: heroIn .7s .1s cubic-bezier(.3,1.7,.55,1) both; }
+.exp-figs .plus { font-size: 30px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 var(--ink); }
+.exp-plaque { position: absolute; z-index: 3; bottom: 8px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 3px 12px; border: 2px solid var(--ink); border-radius: 999px; background: #fff8e6; font-weight: 800; font-size: 13px; box-shadow: 0 2px 0 var(--ink); }
+.exp-stamp { position: absolute; z-index: 4; top: 10px; right: 10px; display: grid; justify-items: center; padding: 5px 10px; border: 3px solid #d9362b; border-radius: 10px; color: #d9362b; background: rgba(255,250,235,.92); font: 900 16px/1 ui-rounded, system-ui; letter-spacing: .06em; transform: rotate(9deg); animation: stampIn .45s 1s cubic-bezier(.2,1.8,.5,1) both; }
+.exp-stamp small { font: 700 10px/1.3 system-ui; letter-spacing: 0; }
+.exp-title { text-align: center; margin: 4px 0 0; font-size: 26px; animation: fadeUp .45s .3s both; }
+.exp-sub { text-align: center; margin: 2px 0 12px; color: var(--ink2); animation: fadeUp .45s .4s both; }
+.exp-tiles { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: 6px; margin: 0 0 12px; }
+.exp-tile { display: grid; justify-items: center; gap: 2px; padding: 10px 2px 8px; min-width: 0; border: 2px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: 0 3px 0 var(--ink); animation: tileIn .45s cubic-bezier(.3,1.7,.55,1) both; }
+.exp-tile .ic { width: 30px; height: 30px; }
+.exp-tile .heart { font-size: 26px; line-height: 30px; color: #ff5c8a; }
+.exp-tile b { font: 900 clamp(17px, 5vw, 22px)/1 ui-rounded, system-ui; }
+.exp-tile small { color: var(--ink2); font-size: 12px; }
+.exp-tile.gold { background: linear-gradient(#fff6cf, #ffe7a0); } .exp-tile.violet { background: linear-gradient(#f4eaff, #e2d2ff); }
+.exp-tile.blue { background: linear-gradient(#e6f2ff, #cfe4ff); } .exp-tile.pink { background: linear-gradient(#ffeef4, #ffd6e4); }
+.exp-find { display: grid; gap: 2px; text-align: center; padding: 10px 12px; margin-bottom: 12px; border: 2px solid var(--good); border-radius: 14px; background: #eefbea; box-shadow: 0 3px 0 var(--good); animation: tileIn .45s 1.1s cubic-bezier(.3,1.7,.55,1) both; }
+.exp-find.new { border-color: #e0a420; background: linear-gradient(#fff8d8, #ffeaa8); box-shadow: 0 3px 0 #e0a420, 0 0 18px rgba(255,200,60,.6); }
+.exp-find span { font-size: 14px; }
+.exp-go { animation: fadeUp .4s 1s both; font-size: 18px; }
+@keyframes heroIn { from { transform: translateY(40px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tileIn { from { transform: translateY(14px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes stampIn { from { transform: rotate(9deg) scale(2.6); opacity: 0; } to { transform: rotate(9deg) scale(1); opacity: 1; } }
+.rm .exp-win *, .rm .exp-win { animation-delay: 0s !important; animation-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) { .rm-auto .exp-win * { animation-delay: 0s !important; animation-duration: 0s !important; } }

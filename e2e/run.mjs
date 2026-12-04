@@ -552,7 +552,8 @@ try {
     await page.evaluate(() => { const a = window.__fm; a.p.station.expeditions[0].end = Date.now() - 1000; a.renderStation(); });
     const c1 = await page.evaluate(() => window.__fm.p.coins);
     await page.click('#v-station [data-act="exp-claim"]');
-    check('claiming an expedition pays coins and shows the haul', (await page.evaluate(() => window.__fm.p.coins)) > c1 && /is back from/.test(await page.textContent('#modal')));
+    check('claiming an expedition pays coins and shows the haul', (await page.evaluate(() => window.__fm.p.coins)) > c1 && /is back!/.test(await page.textContent('#modal')) && !!(await page.$('#modal .exp-tile')));
+    await page.waitForTimeout(2200);
     await page.screenshot({ path: OUT + '30-station-expedition.png' });
     await page.click('#modal [data-act="close"]');
     const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return JSON.stringify(r); });

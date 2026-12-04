@@ -34,5 +34,11 @@ export const sfx = {
   fail() { tone(330, 0, 0.12, 'square', 0.05); tone(247, 0.1, 0.2, 'square', 0.05); },
   /** The rare-signal tell: three short chimes. */
   chimes() { [1318, 1318, 1318].forEach((f, i) => tone(f, i * 0.22, 0.14, 'sine', 0.06)); },
+  /** Triumphant: a rising fanfare that lands on a bright major chord. */
+  fanfare() {
+    [[392, 0], [392, 0.12], [523, 0.24], [659, 0.42]].forEach(([f, t]) => tone(f, t, 0.16, 'square', 0.045));
+    [523, 659, 784, 1046].forEach((f) => tone(f, 0.62, 0.9, 'triangle', 0.06));
+    tone(1568, 0.66, 0.5, 'sine', 0.03);
+  },
   levelUp() { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.08, 0.3, 'triangle', 0.07)); },
 };

@@ -1286,6 +1286,24 @@ export class App {
     this.renderTop();
   }
 
+  /** Numbers in the open modal tick up from 0 (instant with reduced motion). */
+  countUp() {
+    const els = [...document.querySelectorAll<HTMLElement>('#modal [data-count]')];
+    if (this.reducedMotion) return;
+    const t0 = performance.now() + 450;
+    const step = (now: number) => {
+      let busy = false;
+      els.forEach((el, i) => {
+        const n = Number(el.dataset.count), k = Math.min(1, Math.max(0, (now - t0 - i * 140) / 700));
+        el.textContent = String(Math.round(n * (1 - Math.pow(1 - k, 3))));
+        if (k < 1) busy = true;
+      });
+      if (busy && els[0]?.isConnected) requestAnimationFrame(step);
+    };
+    els.forEach((el) => { el.textContent = '0'; });
+    requestAnimationFrame(step);
+  }
+
   doClaim(i: number) {
     const e = station(this.p).expeditions[i];
     if (!e) return;
@@ -1293,16 +1311,33 @@ export class App {
     const r = claimExpedition(this.p, i, this.now(), this.msgs);
     if (!r.ok) { this.toast(r.why!); return; }
     const w = r.reward!;
-    sfx.levelUp();
+    sfx.fanfare();
     void this.persist();
     const sp = SPECIES_BY_ID[e.id];
     const f = w.find ? SPECIES_BY_ID[w.find] : null;
-    this.modal(`<div class="exp-result"><div class="row" style="gap:8px;justify-content:center">${creatureSvg(e.id, { size: 96, live: true })}${f ? `<span class="plus">+</span>${creatureSvg(f.id, { size: 96, aura: true, live: true })}` : ''}</div>
-      <h2>${esc(sp.name)} is back from ${esc(DESTS[e.dest].name)}!</h2>
-      <div class="loot"><span><i class="ic ic-coin" aria-hidden="true"></i> +${w.coins}</span><span><i class="ic ic-residue" aria-hidden="true"></i> +${w.residue}</span>${w.jars ? `<span><i class="ic ic-jar" aria-hidden="true"></i> +${w.jars}</span>` : ''}<span class="hearts"><i class="on">♥</i></span> Bond +${w.bond}</div>
-      ${w.match ? '<p class="note">Type match bonus: ×1.5 coins and +1 Residue.</p>' : ''}
-      ${f ? `<p class="note good">${r.newFind ? '<b>New Lingerling!</b> ' : ''}${esc(f.name)} followed ${esc(sp.name)} home and joined your collection${r.newFind ? '' : ' (+1 copy)'}.</p>` : ''}
-      <button class="btn primary wide" data-act="close">Great!</button></div>`);
+    const d = DESTS[e.dest];
+    const confetti = Array.from({ length: 28 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${[d.colors[0], d.colors[1], '#fff3b0', '#ff8a5c'][i % 4]};animation-delay:${0.25 + (i % 9) * 0.09}s;--r:${(i * 61) % 360}deg"></i>`).join('');
+    const tiles = [
+      { ic: 'coin', n: w.coins, label: 'coins', cls: 'gold' },
+      { ic: 'residue', n: w.residue, label: 'Residue', cls: 'violet' },
+      ...(w.jars ? [{ ic: 'jar', n: w.jars, label: w.jars > 1 ? 'jars' : 'jar', cls: 'blue' }] : []),
+      { ic: '', n: w.bond, label: 'Bond', cls: 'pink' },
+    ];
+    this.modal(`<div class="exp-result exp-win">
+      <div class="levelup exp-ribbon"><div class="confetti" aria-hidden="true">${confetti}</div><div class="ribbon">EXPEDITION COMPLETE!</div></div>
+      <div class="exp-hero" style="--d0:${d.colors[0]};--d1:${d.colors[1]}">
+        <div class="exp-rays" aria-hidden="true"></div>
+        <div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>
+        <div class="exp-figs">${creatureSvg(e.id, { size: 120, live: true })}${f ? `<span class="plus">+</span>${creatureSvg(f.id, { size: 104, aura: true, live: true })}` : ''}</div>
+        <span class="exp-plaque">${esc(d.name)}</span>
+        ${w.match ? '<span class="exp-stamp">TYPE MATCH<small>×1.5 coins · +1 Residue</small></span>' : ''}
+      </div>
+      <h2 class="exp-title">${esc(sp.name)} is back!</h2>
+      <p class="exp-sub">Home safe from ${esc(d.name)}, pockets full of treasure.</p>
+      <div class="exp-tiles" style="--n:${tiles.length}">${tiles.map((t, i) => `<div class="exp-tile ${t.cls}" style="animation-delay:${0.45 + i * 0.14}s">${t.ic ? `<i class="ic ic-${t.ic}" aria-hidden="true"></i>` : '<span class="heart" aria-hidden="true">♥</span>'}<b>+<span data-count="${t.n}">${t.n}</span></b><small>${t.label}</small></div>`).join('')}</div>
+      ${f ? `<div class="exp-find${r.newFind ? ' new' : ''}">${r.newFind ? '<b>✦ New Lingerling! ✦</b>' : '<b>A friend tagged along!</b>'}<span>${esc(f.name)} followed ${esc(sp.name)} home and joined your collection${r.newFind ? '' : ' (+1 copy)'}.</span></div>` : ''}
+      <button class="btn primary wide exp-go" data-act="close">Hooray!</button></div>`);
+    this.countUp();
     this.flushMsgs();
     this.renderStation();
     this.renderTop();
