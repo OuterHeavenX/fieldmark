@@ -1,6 +1,7 @@
 import './style.css';
 import './icons.css';
 import { creatureDataUrl, creatureSvg } from './art/creatures';
+import { mode3d, enable3d, disable3d, webglAvailable } from './art/mode3d';
 import { backdropSvg } from './art/backdrops';
 import { npcSvg, typeChip, typeIcon, NPCS, type NpcId } from './art/npcs';
 import { STRONG, TYPES, TYPE_IDS, counters, effectiveness, type ElemType } from './data/types';
@@ -95,6 +96,7 @@ export class App {
     this.save = await loadSave();
     setMuted(this.save.settings.muted);
     this.applyMotion();
+    if (this.save.settings.threeD !== false) this.start3d();
     this.buildShell();
     this.loc.on((s) => this.onLocation(s.status, s.message));
     window.addEventListener('hashchange', () => { if (location.hash === '#scan') void this.handleScanIntent(); });
@@ -111,6 +113,17 @@ export class App {
     // Widget launch: always get a fresh browser fix. Never reads anything from the URL but the static intent.
     if ((await geoPermission()) === 'granted') { await this.enterMode('live'); this.toast('Scanning with a fresh location…'); }
     else this.showStart(true);
+  }
+
+  /** Load the three.js engine; placeholders render as 2D until it is ready, then upgrade in place. */
+  start3d() {
+    void enable3d(() => { this.icons.clear(); this.refreshSignals(); });
+  }
+  set3d(on: boolean) {
+    this.save.settings.threeD = on;
+    if (on) this.start3d(); else { disable3d(); this.icons.clear(); }
+    void this.persist();
+    this.renderResearcher(); this.refreshSignals();
   }
 
   applyMotion() {
@@ -186,7 +199,7 @@ export class App {
     const el = this.root.querySelector('#start')!;
     const has = (m: Mode) => !!this.save.profiles[m];
     el.innerHTML = `<div class="start" role="dialog" aria-label="Start"><div class="inner">
-      <div class="hero">${heroLineup().map((id, i) => creatureSvg(id, { size: i === 1 ? 112 : 84 })).join('')}</div>
+      <div class="hero">${heroLineup().map((id, i) => creatureSvg(id, { size: i === 1 ? 112 : 84, live: true })).join('')}</div>
       <h1>Fieldmarks</h1>
       <p class="tag">Places leave behind living impressions — <b>Lingerlings</b>. You are the field researcher who finds them, steadies them, and writes them into your Field Guide.</p>
       ${scan ? `<div class="note">The Field Scanner widget sent you here. Tap below to scan with a fresh location from this browser — or continue in Demo if location isn't allowed here.</div>` : ''}
@@ -289,7 +302,7 @@ export class App {
   private icons = new Map<string, HTMLImageElement>();
   icon(id: string): HTMLImageElement {
     let im = this.icons.get(id);
-    if (!im) { im = new Image(); im.src = creatureDataUrl(id); this.icons.set(id, im); }
+    if (!im) { im = new Image(); im.src = mode3d.snap?.(id) ?? creatureDataUrl(id); this.icons.set(id, im); }
     return im;
   }
 
@@ -403,6 +416,7 @@ export class App {
       case 'unlock': if (unlock(this.p, t.dataset.id as AbilityId)) { sfx.levelUp(); void this.persist(); this.renderResearcher(); } break;
       case 'export': this.doExport(); break;
       case 'import': (this.root.querySelector('#importFile') as HTMLInputElement)?.click(); break;
+      case 'three-d': this.set3d(t.dataset.v === 'on'); break;
       case 'motion': this.save.settings.reducedMotion = t.dataset.v as any; this.applyMotion(); void this.persist(); this.renderResearcher(); break;
       case 'reset-mode': this.confirmReset(); break;
       case 'reset-yes': this.doReset(); break;
@@ -616,7 +630,7 @@ export class App {
     const el = document.createElement('div');
     el.className = `splash t${gleaming && tier < 3 ? 'g' : tier}`;
     el.setAttribute('role', 'alert');
-    el.innerHTML = `<div class="splash-rays"></div><div class="splash-art">${creatureSvg(id, { size: 180, silhouette: !known, variant: gleaming, aura: true })}</div><div class="splash-text"><small>${label}</small><b>APPEARS!</b></div><p class="splash-hint">Tap to begin</p>`;
+    el.innerHTML = `<div class="splash-rays"></div><div class="splash-art">${creatureSvg(id, { size: 180, silhouette: !known, variant: gleaming, aura: true, live: true })}</div><div class="splash-text"><small>${label}</small><b>APPEARS!</b></div><p class="splash-hint">Tap to begin</p>`;
     const done = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
     el.addEventListener('click', done);
     this.root.appendChild(el);
@@ -766,7 +780,7 @@ export class App {
     const g = this.p.guide[sp.id];
     if (b.outcome === 'captured') {
       const canEquip = !this.p.companions.includes(sp.id) && this.p.companions.length < 2;
-      this.modal(`${r.levels ? this.levelBanner() : ''}<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120 })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
+      this.modal(`${r.levels ? this.levelBanner() : ''}<div class="result-hero h-bg-${sp.habitat}">${creatureSvg(sp.id, { variant: !!b.variant, size: 120, live: true })}<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div><div class="detail" style="grid-template-columns:1fr"><div><h2>${r.newCatalog ? 'Cataloged!' : 'Bound again'}${b.variant ? ' <span class="gleam-tag inline">✦ Gleaming</span>' : ''}</h2><b>${esc(sp.name)}</b><div class="muted">${r.duplicate ? `Research credit · ${g.captures} captured` : 'New Field Guide entry'}</div></div></div>
         <p><b>+${r.xp} XP</b>${r.coins ? ` · <b>+${r.coins} <i class="ic ic-coin" aria-hidden="true"></i></b>` : ''}${r.levels ? ` · <b>Level up!</b> You are level ${this.p.level} with ${this.p.skillPoints} skill point${this.p.skillPoints === 1 ? '' : 's'} to spend.` : ''}</p>
         <div class="bar xp" aria-label="XP"><i style="width:${(100 * this.p.xp) / xpToNext(this.p.level)}%"></i></div>
         <p class="muted">Companion ability — <b>${esc(sp.companion.name)}</b>: ${esc(sp.companion.text)}</p>
@@ -854,7 +868,7 @@ export class App {
     el.innerHTML = `
       <div class="battle-grid"><div class="bcol">
       <div class="arena ${anim} ${shake}" id="arena">
-        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${b.outcome === 'captured' && !this.reducedMotion ? `<div class="sealed-jar">${jarSvg(fx?.action === 'bind-gilded')}</div>` : creatureSvg(sp.id, { variant: !!b.variant, size: 132, aura: true })}</div>
+        <div class="stage">${backdropSvg(sp.habitat, phaseOfHour(new Date().getHours()))}<div class="art">${b.outcome === 'captured' && !this.reducedMotion ? `<div class="sealed-jar">${jarSvg(fx?.action === 'bind-gilded')}</div>` : creatureSvg(sp.id, { variant: !!b.variant, size: 132, aura: true, live: true })}</div>
           ${hitAmt ? `<div class="float">−${hitAmt}</div><div class="spark" aria-hidden="true">${'<i></i>'.repeat(6)}</div>` : ''}
           ${fxHtml}
           ${b.outcome === 'captured' ? `<div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>` : ''}
@@ -873,7 +887,7 @@ export class App {
       <div class="row between strip" aria-label="Your status"><span>HP <b>${b.hp}</b>/${b.maxHp}</span><span class="row" style="gap:4px">Focus <span class="pips">${Array.from({ length: b.maxFocus }, (_, i) => `<i class="${i < b.focus ? 'on' : ''}"></i>`).join('')}</span></span><span>Bind <b>${Math.round(odds.p * 100)}%</b></span></div>
       <div class="actions">${order.filter((id) => abil.includes(id) || (id === 'disperse' && !b.lead) || (id === 'bind-gilded' && (b.gilded ?? 0) > 0)).map((id) => {
         const a = ABILITIES[id]; const c = canUse(b, id);
-        return `<button class="btn ${id === 'bind' ? 'primary' : id === 'bind-gilded' ? 'gold' : id === 'disperse' ? 'ghosted' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${esc(shortText(id, b))}</small></button>`;
+        return `<button class="btn ${id === 'bind' ? 'primary' : id === 'bind-gilded' ? 'gold' : id === 'disperse' ? 'ghosted' : ''}" data-act="act" data-id="${id}" data-turn="${b.turn}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${a.name}${a.cost ? ` · ${a.cost}F` : ''}<small>${shortText(id, b)}</small></button>`;
       }).join('')}</div>
       ${(b.jars ?? 0) < 1 && (b.gilded ?? 0) < 1 ? `<p class="note warn" style="margin:0 0 8px">Out of jars. <button class="linkbtn" data-act="shop"><i class="ic ic-shop" aria-hidden="true"></i> Buy jars with coins</button> or Disperse it for Residue.</p>` : ''}
       ${b.companions.length ? `<h3 style="font-size:15px;margin:4px 0">Companions <span class="muted" style="font-size:12px">(free, one per turn)</span></h3><div class="comp">${b.companions.map((cid) => {
@@ -925,7 +939,7 @@ export class App {
     const st = g?.state ?? 'unknown';
     const rl = researchLevel(g?.captures ?? 0);
     const companion = g && g.captures > 0;
-    this.modal(`<div class="journal"><div class="detail"><div class="portrait photo st-${st}">${creatureSvg(id, { silhouette: !g, sketch: st === 'observed', size: 96 })}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
+    this.modal(`<div class="journal"><div class="detail"><div class="portrait photo st-${st}">${creatureSvg(id, { silhouette: !g, sketch: st === 'observed', size: 96, live: true })}${rl >= 2 ? `<span class="stamp ${rl >= 3 ? 'gold' : ''}">${rl >= 3 ? 'MASTERED' : 'STUDIED'}</span>` : ''}</div><div><h2>${g ? esc(s.name) : 'Unknown Lingerling'}</h2>
       <div class="row" style="flex-wrap:wrap">${g ? typeChip(s.type, { plain: true }) : ''}<span class="chip h-${s.habitat}">${HABITAT_LABEL[s.habitat]}</span><span class="chip">${st[0].toUpperCase() + st.slice(1)}</span>${rarityChip(s.tier, s.id)}</div></div></div>
       ${g ? `<p class="hand">${esc(s.blurb)}</p>` : `<p class="muted hand">Not yet observed. Keep your eyes open…</p>`}
       ${st === 'observed' ? '<p class="fine">Only a sketch so far — capture one to fill in the colors.</p>' : ''}
@@ -997,6 +1011,7 @@ export class App {
         <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>`;
     const secSettings = `<div class="card"><h2>Settings</h2>
         <div class="row between" style="margin:6px 0"><span>Sound</span><button class="btn" data-act="mute" aria-pressed="${this.save.settings.muted}">${this.save.settings.muted ? 'Muted' : 'On'}</button></div>
+        <div class="row between" style="margin:6px 0"><span>3D Lingerlings<small class="muted" style="display:block;font-size:12px">${webglAvailable() ? 'Drag a 3D Lingerling to spin it' : 'Not supported on this device'}</small></span><div class="filters" role="group" aria-label="3D art">${(['on', 'off'] as const).map((v) => `<button data-act="three-d" data-v="${v}" aria-pressed="${(this.save.settings.threeD !== false) === (v === 'on')}" ${webglAvailable() ? '' : 'aria-disabled="true"'}>${v === 'on' ? '3D' : 'Flat'}</button>`).join('')}</div></div>
         <div style="margin:6px 0"><span>Reduced motion</span><div class="filters" role="group" aria-label="Reduced motion">${(['system', 'on', 'off'] as const).map((v) => `<button data-act="motion" data-v="${v}" aria-pressed="${this.save.settings.reducedMotion === v}">${v === 'system' ? 'Follow system' : v === 'on' ? 'Reduce' : 'Full motion'}</button>`).join('')}</div></div>
         <div class="row" style="flex-wrap:wrap;margin:6px 0"><button class="btn" data-act="${this.mode === 'live' ? 'to-demo' : 'to-live'}">Switch to ${this.mode === 'live' ? 'Demo' : 'My Location'}</button></div>
         <h3>Save backup</h3>
@@ -1105,7 +1120,7 @@ export class App {
         <div class="rs-kit"><span class="rs-stat"><i class="ic ic-coin" aria-hidden="true"></i><b>${this.p.coins}</b><small>coins</small></span><span class="rs-stat"><i class="ic ic-residue" aria-hidden="true"></i><b>${this.p.residue}</b><small>Residue</small></span></div></header>
       <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers">${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
       <section class="rs-body" role="tabpanel">
-        <div class="card npc-card npc-${tab}">${npcSvg(tab, 96)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
+        <div class="card npc-card npc-${tab}">${npcSvg(tab, 96, true)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
         ${body}
       </section></div>`;
   }
@@ -1282,7 +1297,7 @@ export class App {
     void this.persist();
     const sp = SPECIES_BY_ID[e.id];
     const f = w.find ? SPECIES_BY_ID[w.find] : null;
-    this.modal(`<div class="exp-result"><div class="row" style="gap:8px;justify-content:center">${creatureSvg(e.id, { size: 96 })}${f ? `<span class="plus">+</span>${creatureSvg(f.id, { size: 96, aura: true })}` : ''}</div>
+    this.modal(`<div class="exp-result"><div class="row" style="gap:8px;justify-content:center">${creatureSvg(e.id, { size: 96, live: true })}${f ? `<span class="plus">+</span>${creatureSvg(f.id, { size: 96, aura: true, live: true })}` : ''}</div>
       <h2>${esc(sp.name)} is back from ${esc(DESTS[e.dest].name)}!</h2>
       <div class="loot"><span><i class="ic ic-coin" aria-hidden="true"></i> +${w.coins}</span><span><i class="ic ic-residue" aria-hidden="true"></i> +${w.residue}</span>${w.jars ? `<span><i class="ic ic-jar" aria-hidden="true"></i> +${w.jars}</span>` : ''}<span class="hearts"><i class="on">♥</i></span> Bond +${w.bond}</div>
       ${w.match ? '<p class="note">Type match bonus: ×1.5 coins and +1 Residue.</p>' : ''}
@@ -1333,7 +1348,7 @@ export class App {
       if (!id) return `<div class="tslot empty"><span class="tslot-art"><i class="ic ic-team"></i></span><b>Empty slot</b><small class="muted">Equip a Lingerling to gain its ability and a stat boost.</small><button class="btn blue" data-act="rtab" data-v="lingerlings">Choose a Lingerling</button></div>`;
       const sp = SPECIES_BY_ID[id];
       const b = companionBoost(id, p.guide, p.bond);
-      return `<div class="tslot hab-${sp.habitat}">${i === 0 ? '<span class="lead-tag">Lead · sets your battle type</span>' : ''}<span class="tslot-art h-bg-${sp.habitat}">${creatureSvg(id, { size: 104, aura: true })}</span>
+      return `<div class="tslot hab-${sp.habitat}">${i === 0 ? '<span class="lead-tag">Lead · sets your battle type</span>' : ''}<span class="tslot-art h-bg-${sp.habitat}">${creatureSvg(id, { size: 104, aura: true, live: true })}</span>
         <b>${esc(sp.name)}</b><span class="lmeta">${typeChip(sp.type, { small: true })}${rarityChip(sp.tier, id)}<span class="chip h-${sp.habitat}">${HABITAT_LABEL[sp.habitat]}</span></span>
         <div class="tbond">${this.bondHtml(id, true)}</div>
         ${b ? `<div class="boost-chip"><i class="ic ic-${icon[b.stat]}" aria-hidden="true"></i> +${b.amount} ${BOOST_LABEL[b.stat]}<small>${b.parts.join(' · ')}</small></div>` : ''}
@@ -1528,7 +1543,7 @@ export class App {
     void this.persist();
     const to = SPECIES_BY_ID[r.to!];
     sfx.levelUp();
-    this.modal(`<div class="evo-stage h-bg-${to.habitat}"><div class="evo-from">${creatureSvg(before.id, { size: 130, aura: false })}</div><div class="evo-flash"></div><div class="evo-to">${creatureSvg(to.id, { size: 140, aura: true })}</div><div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div>
+    this.modal(`<div class="evo-stage h-bg-${to.habitat}"><div class="evo-from">${creatureSvg(before.id, { size: 130, aura: false })}</div><div class="evo-flash"></div><div class="evo-to">${creatureSvg(to.id, { size: 140, aura: true, live: true })}</div><div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div></div>
       <h2>${esc(before.name)} evolved into ${esc(to.name)}!</h2>
       <p>${esc(to.blurb)}</p>
       <p class="muted">Companion ability — <b>${esc(to.companion.name)}</b>: ${esc(to.companion.text)}</p>

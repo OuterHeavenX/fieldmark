@@ -9,7 +9,7 @@ import { ABILITIES, type AbilityId } from '../data/abilities';
 
 export const SCHEMA = 1;
 
-export interface Settings { muted: boolean; reducedMotion: 'system' | 'on' | 'off' }
+export interface Settings { muted: boolean; reducedMotion: 'system' | 'on' | 'off'; threeD?: boolean }
 export interface SaveFile {
   app: 'fieldmarks';
   schema: number;
@@ -20,7 +20,7 @@ export interface SaveFile {
 }
 
 export function emptySave(): SaveFile {
-  return { app: 'fieldmarks', schema: SCHEMA, savedAt: 0, settings: { muted: false, reducedMotion: 'system' }, lastMode: null, profiles: {} };
+  return { app: 'fieldmarks', schema: SCHEMA, savedAt: 0, settings: { muted: false, reducedMotion: 'system', threeD: true }, lastMode: null, profiles: {} };
 }
 
 const isNum = (x: unknown, min = -Infinity, max = Infinity) => typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max;
@@ -67,6 +67,7 @@ export function validateSave(x: unknown): { ok: true; save: SaveFile } | { ok: f
   const settings: Settings = {
     muted: !!s.settings?.muted,
     reducedMotion: ['system', 'on', 'off'].includes(s.settings?.reducedMotion as string) ? s.settings.reducedMotion : 'system',
+    threeD: s.settings?.threeD !== false,
   };
   return { ok: true, save: { ...migrate(s), settings } };
 }

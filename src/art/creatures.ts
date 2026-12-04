@@ -9,6 +9,7 @@ import { SPECIES_BY_ID } from '../data/species';
 import { INK, shade, eye, shine, blush, glow, S, type P, type Draw } from './kit';
 import { WAVE3 } from './wave3';
 import { WAVE4, WAVE4_MOTIONS } from './wave4';
+import { mode3d } from './mode3d';
 let uidSeq = 0;
 
 const ART: Record<string, Draw> = {
@@ -307,7 +308,29 @@ export const IDLE: Record<string, string> = Object.fromEntries([...Object.entrie
 /** Rare "Gleaming" variant: shifted palette and sparkles (cosmetic). */
 const VARIANT_SHIFT = 150;
 
-export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean; sketch?: boolean } = {}): string {
+/** Flat-colored vector source for the 3D builder (lighting replaces gradients and filters). */
+export function creatureSource(id: string): string {
+  const sp = SPECIES_BY_ID[id];
+  const draw = ART[id] ?? WAVE3[id] ?? WAVE4[id];
+  const [A, B] = sp?.colors ?? ['#999999', '#dddddd'];
+  const body = draw ? draw({ a: A, b: B, A, B, k: INK, sil: false, u: 'z' }) : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body.replace(/url\(#ga-[^)]*\)/g, A).replace(/url\(#gb-[^)]*\)/g, B).replace(/url\(#[^)]*\)/g, A)}</svg>`;
+}
+
+export interface CreatureOpts { silhouette?: boolean; size?: number; cls?: string; variant?: boolean; shadow?: boolean; flat?: boolean; aura?: boolean; sketch?: boolean; /** live, animated 3D model (else a cached 3D snapshot) */ live?: boolean; /** always plain SVG (map markers) */ raw?: boolean }
+
+/** Creature art: a 3D placeholder (upgraded by three3d.ts) wrapping the SVG, or the SVG alone. */
+export function creatureSvg(id: string, opts: CreatureOpts = {}): string {
+  const svg = creatureSvg2d(id, opts);
+  if (!mode3d.on || opts.raw || opts.silhouette || opts.sketch || !SPECIES_BY_ID[id]) return svg;
+  const sp = SPECIES_BY_ID[id];
+  const size = opts.size ?? 96;
+  const aura = (opts.aura ?? size >= 80) && ((sp.tier >= 3 && sp.tier !== 4) || !!sp.evolvedFrom);
+  const auraCls = aura ? ` c3d-aura a${sp.evolvedFrom ? 'e' : sp.tier}` : '';
+  return `<span class="c3d${opts.live ? ' live' : ''}${auraCls}${opts.variant ? ' gleam' : ''}" data-c3d="${id}" data-var="${opts.variant ? 1 : 0}" data-motion="${IDLE[id] ?? 'breathe'}">${svg}</span>`;
+}
+
+function creatureSvg2d(id: string, opts: CreatureOpts = {}): string {
   const sp = SPECIES_BY_ID[id];
   const sil = !!opts.silhouette;
   const draw = ART[id] ?? WAVE3[id] ?? WAVE4[id];
@@ -345,7 +368,7 @@ export function creatureSvg(id: string, opts: { silhouette?: boolean; size?: num
 
 /** Data URL for drawing a portrait onto the map canvas. */
 export function creatureDataUrl(id: string, silhouette = false): string {
-  const svg = creatureSvg(id, { silhouette, size: 64, shadow: false }).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  const svg = creatureSvg(id, { silhouette, size: 64, shadow: false, raw: true }).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 

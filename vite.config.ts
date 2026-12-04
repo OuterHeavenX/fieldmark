@@ -41,6 +41,6 @@ self.addEventListener('fetch', (e) => {
 export default defineConfig({
   base,
   plugins: [serviceWorker()],
-  build: { target: 'es2020', sourcemap: false },
+  build: { target: 'es2020', sourcemap: false, chunkSizeWarningLimit: 600 },
   test: { environment: 'node' },
 } as any);

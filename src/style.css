@@ -798,3 +798,18 @@ h3 .info { min-width: 28px; min-height: 28px; border-radius: 50%; border: 1.5px 
 .loot { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; font-weight: 800; font-size: 16px; margin: 8px 0; }
 .loot span { display: inline-flex; align-items: center; gap: 4px; } .loot .ic { width: 22px; height: 22px; }
 .note.good { border-color: var(--good); box-shadow: 0 2px 0 var(--good); }
+
+/* ---------- 3D Lingerlings (three.js; the SVG inside is the fallback until upgraded) ---------- */
+.c3d { display: inline-grid; place-items: center; position: relative; line-height: 0; vertical-align: middle; }
+.c3d > img, .c3d > canvas { display: block; position: relative; z-index: 1; }
+.c3d > img { -webkit-user-drag: none; user-select: none; }
+canvas.c3d-live { touch-action: pan-y; cursor: grab; }
+canvas.c3d-live:active { cursor: grabbing; }
+.c3d.c3d-aura::before { content: ''; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(circle, var(--au) 0%, transparent 68%); opacity: .5; animation: auraPulse 3s ease-in-out infinite; }
+.c3d.a3 { --au: #5b8cff; } .c3d.a5 { --au: #d65bd0; } .c3d.a6 { --au: #ffc93a; } .c3d.ae { --au: #ff9a5a; }
+.entry .c3d.c3d-aura::before, .sig .c3d.c3d-aura::before { animation: none; }
+.anim-hit .art .c3d > img { animation: shake .35s; }
+.anim-capture .art .c3d { animation: bindin .9s forwards; }
+.result-hero .c3d { position: relative; z-index: 1; animation: pop .5s cubic-bezier(.3,1.6,.6,1) both; }
+.rm .c3d, .rm .c3d::before { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .rm-auto .c3d, .rm-auto .c3d::before { animation: none !important; } }

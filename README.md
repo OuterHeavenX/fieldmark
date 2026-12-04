@@ -218,6 +218,26 @@ The fifth tab gives you ways to progress without catching anything. Rules are in
 - **Celebrations:** a level-up ribbon with confetti, a full-screen "A RARE / ULTRA RARE / LEGENDARY LINGERLING APPEARS!" splash, and a chapter ending scene with the Midnight Terminus departing.
 - **Reduced motion:** all of these respect the setting. Effects and the jar animation are skipped, and splashes stay brief and static.
 
+## 3D Lingerlings and characters
+
+Every Lingerling and every Field Station character is a 3D model rendered with [three.js](https://threejs.org) (0.169.0).
+
+- **Built from the 2D art:** there are no separate model files. `src/art/three3d.ts` reads each drawing's vector shapes and builds them into rounded 3D shapes, layered front to back. Lines become rounded tubes. Gleaming variants get the same hue shift as in 2D.
+- **Live models:** these places show models that move with the species' own idle motion (flapping, hopping, swimming and so on):
+  - the start screen
+  - encounters
+  - journal portraits
+  - team slots
+  - catch results
+  - evolutions
+  - expedition returns
+  - the Station helper card
+
+  Drag a model to spin it; it eases back when you let go. Taking a hit makes it flinch. With reduced motion on, models stand still.
+- **Snapshots everywhere else:** Field Guide cards, lists, chips and map markers use cached 3D renders. One shared WebGL context draws every live model, so a full Field Guide stays fast.
+- **Fallbacks:** unknown Lingerlings stay as flat silhouettes and sketches. three.js is loaded on demand in its own chunk, so the first screen paints straight away with 2D art and upgrades in place.
+- **Flat art option:** you can switch back under **Researcher → Settings → 3D Lingerlings → Flat**. Devices without WebGL keep the 2D art automatically.
+
 ## Look and feel
 
 - **Palette:** bright, child-friendly colors. The top and bottom bars use a purple-to-pink gradient, cards are white, buttons are coral, sky-blue and gold, and the habitat colors are vivid. Headings are rounded, and outlines are deep indigo instead of brown.

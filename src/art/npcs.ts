@@ -1,5 +1,6 @@
 /** Field Station helpers (original characters) and elemental type glyphs. */
 import { TYPES, type ElemType } from '../data/types';
+import { mode3d } from './mode3d';
 
 const K = '#2b2419';
 const SW = 'stroke="#2b2419" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
@@ -25,8 +26,7 @@ export const NPCS: Record<NpcId, { name: string; role: string; color: string; he
   ] },
 };
 
-export function npcSvg(id: NpcId, size = 72): string {
-  const body: Record<NpcId, string> = {
+const NPC_BODY: Record<NpcId, string> = {
     // a round little wren in a mortarboard and big round glasses
     wren: `
       <path d="M70 58 L94 44 L90 56 L96 60 L74 70 Z" fill="#9a6a3c" ${SW}/>
@@ -69,9 +69,21 @@ export function npcSvg(id: NpcId, size = 72): string {
       <path d="M32 28 Q34 10 50 10 Q66 10 68 28 Z" fill="#b9874a" ${SW}/>
       <path d="M33 24 Q50 20 67 24" stroke="#6e4a2a" stroke-width="3"/>
       <path d="M56 14 l6 -6 l2 8" fill="#5fc48a" stroke="${K}" stroke-width="1.4"/>`,
-  };
+};
+
+export function npcSvg(id: NpcId, size = 72, live = false): string {
+  const svg = npcSvg2d(id, size);
+  return mode3d.on ? `<span class="c3d npc3d${live ? ' live' : ''}" data-c3d="npc:${id}" data-motion="${id === 'wren' ? 'hop' : id === 'mossby' ? 'creep' : 'sway'}">${svg}</span>` : svg;
+}
+
+/** Vector source for the 3D builder. */
+export function npcSource(id: NpcId): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${NPC_BODY[id]}</svg>`;
+}
+
+function npcSvg2d(id: NpcId, size: number): string {
   const n = NPCS[id];
-  return `<svg class="npc npc-${id}" viewBox="0 0 100 100" width="${size}" height="${size}" style="width:${size}px;height:${size}px" role="img" aria-label="${n.name}"><circle cx="50" cy="54" r="46" fill="${n.color}" opacity=".22"/>${body[id]}</svg>`;
+  return `<svg class="npc npc-${id}" viewBox="0 0 100 100" width="${size}" height="${size}" style="width:${size}px;height:${size}px" role="img" aria-label="${n.name}"><circle cx="50" cy="54" r="46" fill="${n.color}" opacity=".22"/>${NPC_BODY[id]}</svg>`;
 }
 
 /** Tiny glyph per type, drawn in a 20×20 box. */

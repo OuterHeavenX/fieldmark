@@ -408,7 +408,7 @@ try {
     await page.click('.list .sig');
     await page.click('#sigDetail [data-act="begin"]');
     await page.waitForSelector('#v-battle .intent');
-    const anim = await page.evaluate(() => getComputedStyle(document.querySelector('.arena .art svg')).animationName);
+    const anim = await page.evaluate(() => getComputedStyle(document.querySelector('.arena .art .c3d, .arena .art svg')).animationName);
     check('reduced motion disables battle animation', anim === 'none', anim);
     await page.click('#v-battle [data-act="act"][data-id="probe"]');
     await page.waitForTimeout(200);
@@ -485,7 +485,7 @@ try {
     check('every Researcher section opens and fits the screen', true);
     await page.evaluate(() => { const a = window.__fm; ['porchlight-moth', 'crosswalk-choir', 'rainprint', 'railknell', 'curbsprout', 'turnstile-hare', 'hedgewhistle', 'fogloom', 'plugpup', 'coinkoi', 'mossquito'].forEach((id, i) => { a.p.guide[id] = { state: 'cataloged', seen: 2, captures: 1 + (i % 3), firstSeen: 1, copies: 1 + (i % 3) }; }); a.p.companions = ['porchlight-moth', 'fogloom']; a.renderResearcher(); });
     await page.click('[data-act="rtab"][data-v="lingerlings"]');
-    const grid = await page.evaluate(() => { const cards = [...document.querySelectorAll('.lgrid .lcard:not(.empty)')]; const cols = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size; return { n: cards.length, cols, art: cards.every((c) => !!c.querySelector('svg')), eq: !!document.querySelector('.lcard.eq .eq-ribbon'), pager: !!document.querySelector('.pager') }; });
+    const grid = await page.evaluate(() => { const cards = [...document.querySelectorAll('.lgrid .lcard:not(.empty)')]; const cols = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size; return { n: cards.length, cols, art: cards.every((c) => !!c.querySelector('svg, img, canvas')), eq: !!document.querySelector('.lcard.eq .eq-ribbon'), pager: !!document.querySelector('.pager') }; });
     check('Lingerlings section shows a 3x3 grid of art cards with paging', grid.n === 9 && grid.cols === 3 && grid.art && grid.eq && grid.pager, JSON.stringify(grid));
     await page.screenshot({ path: OUT + '24c-wide-lingerlings.png' });
     await page.click('[data-act="lpage"][data-d="1"]');
@@ -566,6 +566,60 @@ try {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check('no horizontal overflow with the type filters', !overflow);
     check('no script errors in the expansion screens', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 10. 3D Lingerlings and characters (three.js)
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(BASE);
+    await page.waitForSelector('.hero canvas.c3d-live', { timeout: 20000 });
+    check('start screen shows live 3D Lingerlings', (await page.$$('.hero canvas.c3d-live')).length === 3);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    await page.evaluate(() => { const a = window.__fm; ['porchlight-moth', 'fizzfin', 'kitewisp', 'neonewt', 'railknell'].forEach((id) => { a.p.guide[id] = { state: 'cataloged', seen: 1, captures: 1, firstSeen: 1, copies: 1 }; }); a.closeModal(); });
+    await page.click('#tab-guide');
+    await page.waitForFunction(() => document.querySelectorAll('#v-guide .entry img.c3d-img').length >= 5, null, { timeout: 20000 });
+    const nonBlank = await page.evaluate(async () => {
+      const img = document.querySelector('#v-guide .entry img.c3d-img'); await img.decode();
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 64, 64);
+      const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n;
+    });
+    check('Field Guide shows rendered 3D snapshots', nonBlank > 200, String(nonBlank));
+    check('unknown Lingerlings stay flat silhouettes', !!(await page.$('#v-guide .entry.unknown svg')) && !(await page.$('#v-guide .entry.unknown img')));
+    await page.screenshot({ path: OUT + '31-3d-guide.png' });
+    await page.click('#v-guide .entry:not(.unknown)');
+    await page.waitForSelector('#modal .portrait canvas.c3d-live', { timeout: 20000 });
+    check('journal portrait is a live 3D model', true);
+    await page.click('#modal [data-act="close"]');
+    await page.click('#tab-station');
+    await page.waitForSelector('#v-station .npc-card canvas.c3d-live', { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll('#v-station .st-nav img.c3d-img').length === 3, null, { timeout: 20000 });
+    check('Field Station characters are 3D', true);
+    await page.screenshot({ path: OUT + '32-3d-station.png' });
+    await page.click('#tab-explore');
+    await page.click('.list .sig');
+    await page.click('#sigDetail [data-act="begin"]');
+    await page.waitForSelector('#v-battle .arena .art canvas.c3d-live', { timeout: 20000 });
+    const box = await page.$eval('#v-battle .arena .art canvas.c3d-live', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+    check('battle shows a live 3D Lingerling at full size', box.w >= 120, String(box.w));
+    await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 60, box.y, { steps: 6 }); await page.mouse.up();
+    await page.$eval('#v-battle .arena .art canvas.c3d-live', (c) => { c.dataset.k = '1'; });
+    await page.click('#v-battle [data-act="act"][data-id="probe"]');
+    await page.waitForTimeout(900);
+    check('the 3D canvas survives battle turns without flashing', await page.$eval('#v-battle .arena .art canvas.c3d-live', (c) => c.dataset.k === '1'));
+    await page.screenshot({ path: OUT + '33-3d-battle.png' });
+    await page.click('#tab-researcher');
+    await page.click('[data-act="rtab"][data-v="settings"]');
+    await page.click('[data-act="three-d"][data-v="off"]');
+    await page.click('#tab-guide');
+    check('3D can be turned off for flat art', !(await page.$('#v-guide .c3d')) && !!(await page.$('#v-guide .entry svg')));
+    const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return r.settings.threeD; });
+    check('the 3D setting is saved', saved === false);
+    check('no script errors with 3D art', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 } catch (e) {
