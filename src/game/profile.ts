@@ -68,6 +68,10 @@ export interface Profile {
   wardens?: import('./wardens').WardenState;
   /** An unfinished Warden duel (see duel.ts) */
   duel?: import('./duel').DuelState | null;
+  /** Daily check-in streak, Field Medals, Sanctuary (see medals.ts) */
+  streak?: import('./medals').StreakState;
+  medals?: Record<string, number>;
+  sanctuary?: import('./medals').SanctuaryState;
 }
 
 export const BASE_ABILITIES: AbilityId[] = ['probe', 'brace', 'attune', 'bind'];

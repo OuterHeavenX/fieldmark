@@ -602,7 +602,7 @@ try {
     await page.click('#modal [data-act="close"]');
     await page.click('#tab-station');
     await page.waitForSelector('#v-station .npc-card canvas.c3d-live', { timeout: 20000 });
-    await page.waitForFunction(() => document.querySelectorAll('#v-station .st-nav img.c3d-img').length === 4, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll('#v-station .st-nav img.c3d-img').length >= 4, null, { timeout: 20000 });
     check('Field Station characters are 3D', true);
     await page.screenshot({ path: OUT + '32-3d-station.png' });
     await page.click('#tab-explore');
@@ -706,6 +706,61 @@ try {
     const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return JSON.stringify(r); });
     check('Warden progress saves with no location fields', /"wardens"/.test(saved) && !/"(lat|lon|latitude|longitude|cellKey)"/.test(saved));
     check('no script errors in the Warden screens', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  // ---------------------------------------------------------------- 12. Daily streak, Field Medals, Sanctuary
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(BASE);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    await page.waitForSelector('#ckbanner .ckb', { timeout: 5000 });
+    check('a daily check-in banner appears without blocking play', /Day 1 check-in/.test(await page.textContent('#ckbanner')) && !(await page.$('#modal .panel')));
+    await page.screenshot({ path: OUT + '39-checkin-banner.png' });
+    await page.evaluate(() => { const a = window.__fm; a.p.streak = { day: a.p.streak.day, count: 4, best: 4, total: 4 }; });
+    await page.click('#ckbanner .ckb');
+    await page.waitForSelector('#modal .checkin');
+    check('tapping the banner opens the streak calendar', (await page.$$('#modal .sday')).length === 7 && (await page.$$('#modal .sday.done')).length === 3 && !!(await page.$('#modal .sday.today')));
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: OUT + '40-checkin.png' });
+    await page.click('#modal [data-act="close"]');
+    // own a few Lingerlings so medals and the Sanctuary have something
+    await page.evaluate(() => { const a = window.__fm; ['candlewick', 'kilnfox', 'kitewisp', 'fizzfin', 'cobblecub', 'curbsprout', 'hollowheart'].forEach((id) => { a.p.guide[id] = { state: 'cataloged', seen: 1, captures: 1, firstSeen: 1, copies: 1 }; }); a.p.bond = { candlewick: 60, kilnfox: 25 }; a.renderTop(); });
+    check('a ready medal puts a dot on the Researcher tab', !!(await page.$('#tab-researcher .dot')));
+    await page.click('#tab-researcher');
+    await page.click('[data-act="rtab"][data-v="medals"]');
+    check('the Medals tab lists every medal', (await page.$$('#v-researcher .medal-card')).length >= 12);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: OUT + '41-medals.png' });
+    const coins = await page.evaluate(() => window.__fm.p.coins);
+    await page.click('#v-researcher [data-act="medal"][data-id="catalog"]');
+    await page.waitForSelector('#modal .medal-won');
+    check('claiming a medal pays out and celebrates', (await page.evaluate(() => window.__fm.p.coins)) > coins && /Bronze/.test(await page.textContent('#modal')));
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: OUT + '42-medal-won.png' });
+    await page.click('#modal [data-act="close"]');
+    check('a claimed tier shows on the medal', !!(await page.$('#v-researcher .medallion.t1')));
+    // Sanctuary
+    await page.click('#tab-station');
+    await page.click('#tab-sanct');
+    check('the Sanctuary shows your Lingerlings', (await page.$$('#v-station .resident')).length === 7);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: OUT + '43-sanctuary.png' });
+    await page.click('#v-station .resident[data-id="fizzfin"]', { force: true });
+    await page.waitForTimeout(300);
+    check('petting gives Bond with a heart burst', (await page.evaluate(() => window.__fm.p.bond.fizzfin)) === 3 && !!(await page.$('#v-station .heart-burst')));
+    await page.waitForTimeout(1300);
+    check('a petted Lingerling is marked for today', !!(await page.$('#v-station .resident.petted[data-id="fizzfin"]')));
+    await page.click('#v-station .resident[data-id="fizzfin"]', { force: true });
+    check('each Lingerling can be petted once a day', (await page.evaluate(() => window.__fm.p.bond.fizzfin)) === 3);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check('no horizontal overflow in the new screens', !overflow);
+    const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return JSON.stringify(r); });
+    check('streak, medals and Sanctuary save with no location fields', /"streak"/.test(saved) && /"medals"/.test(saved) && /"sanctuary"/.test(saved) && !/"(lat|lon|latitude|longitude|cellKey)"/.test(saved));
+    check('no script errors in the new screens', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 } catch (e) {

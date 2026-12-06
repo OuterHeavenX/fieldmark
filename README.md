@@ -261,6 +261,14 @@ Duels are pure and seeded (`src/game/duel.ts`), so a reload never re-rolls a tur
 
 Warden progress is stored in the save without any location data. The gift signals are abstract chapter leads placed beside you.
 
+## Daily streak, Field Medals and the Sanctuary
+
+- **Daily check-in.** The first time you open the game each day (your local day), a banner slides in with that day's gift. A 7-day streak calendar ramps up: coins, jars, Residue, XP, and on day 7 (and every day after) a Gilded Jar plus 100 coins. Missing a day restarts the streak; your best streak is kept. Tap the banner to see the calendar.
+- **Field Medals** (Researcher → Medals). 15 long-term goals (catalog, captures, types owned, evolutions, gleaming finds, rares, best friends, Warden badges, duel wins, expeditions, lessons, streak, pets, level), each with Bronze, Silver and Gold tiers and its own reward. A dot on the Researcher tab means a tier is ready to claim.
+- **Sanctuary** (Field Station). Up to 12 of your Lingerlings (closest friends first) wander a park. Tap one to pet it: +3 Bond, once per Lingerling per day, up to 5 pets a day.
+
+None of this stores location: days are local day numbers, and saves are validated the same way as before.
+
 ## 3D Lingerlings and characters
 
 Every Lingerling and every Field Station character is a 3D model rendered with [three.js](https://threejs.org) (0.169.0).

@@ -40,6 +40,7 @@ import { proceduralSource } from './map/procedural';
 import { MapRenderer } from './map/renderer';
 import { latToY, lonToX, type MapFeature, type MapSource } from './map/types';
 import { cellBounds, cellKey, neighborhood, phaseOfHour, PLAY_RADIUS_M, timeWindow, type Cell } from './shared/core';
+import { checkIn, claimable, claimedTier, claimMedal, MEDALS, PETS_PER_DAY, pet, petsLeft, reached, residents, rewardText, sanctuary, STREAK_REWARDS, TIER_NAME, type Reward } from './game/medals';
 import { ensureProfile, exportSave, importSave, loadSave, storageKind, writeSave, type SaveFile } from './store/save';
 
 type View = 'explore' | 'battle' | 'guide' | 'station' | 'researcher';
@@ -74,7 +75,7 @@ export class App {
   busy = false;
   lastBattle: BattleState | null = null;
   researcherTab = 'lingerlings';
-  stationTab: NpcId | 'hall' = 'wren';
+  stationTab: NpcId | 'hall' | 'sanctuary' = 'wren';
   duelPick: { id: WardenId; team: string[] } | null = null;
   careAll = false;
   lingerPage = 0;
@@ -174,7 +175,7 @@ export class App {
       <nav class="tabbar" aria-label="Main">
         ${(['explore', 'battle', 'guide', 'station', 'researcher'] as View[]).map((v) => `<button data-act="tab" data-v="${v}" id="tab-${v}">${ICONS[v]}<span>${v === 'guide' ? 'Field Guide' : v[0].toUpperCase() + v.slice(1)}</span></button>`).join('')}
       </nav>
-      <div id="modal"></div><div id="toast" role="status" aria-live="polite"></div><div id="start"></div>`;
+      <div id="modal"></div><div id="toast" role="status" aria-live="polite"></div><div id="ckbanner" role="status" aria-live="polite"></div><div id="start"></div>`;
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.root.addEventListener('change', (e) => this.onChange(e));
     const canvas = this.root.querySelector<HTMLCanvasElement>('#map')!;
@@ -241,6 +242,48 @@ export class App {
     if (ensureRequests(this.p, localDay(this.now(), this.tz))) { void this.persist(); }
     const n = dailyRestock(this.p, this.now(), this.tz);
     if (n) { void this.persist(); setTimeout(() => this.toast(`Daily field supplies: +${n} Field Jars and +${DAILY_COINS} coins.`, { soft: true }), 600); this.renderTop(); }
+    const ci = checkIn(this.p, localDay(this.now(), this.tz));
+    if (ci) {
+      void this.persist();
+      this.renderTop();
+      setTimeout(() => this.showCheckInBanner(ci.count, ci.reward, ci.broken), 900);
+    }
+  }
+
+  /** A small banner that slides in at the top; never blocks play. Tap it for the full calendar. */
+  private ckTimer = 0;
+  showCheckInBanner(count: number, reward: Reward, broken: boolean) {
+    const host = this.root.querySelector('#ckbanner');
+    if (!host) return;
+    sfx.levelUp();
+    host.innerHTML = `<button class="ckb" data-act="checkin" data-n="${count}" data-b="${broken ? 1 : 0}" aria-label="Day ${count} check-in: ${esc(rewardText(reward))}. Open the streak calendar.">
+      <i class="ic ic-spark ck-flame" aria-hidden="true"></i><span><b>Day ${count} check-in!</b><small>+ ${esc(rewardText(reward))}</small></span>
+      <span class="ckb-dots" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i class="${i < Math.min(count, 7) ? 'on' : ''}"></i>`).join('')}</span></button>`;
+    clearTimeout(this.ckTimer);
+    this.ckTimer = window.setTimeout(() => { host.querySelector('.ckb')?.classList.add('out'); setTimeout(() => { host.innerHTML = ''; }, 400); }, 6500);
+  }
+
+  /** Seven-day calendar: the days behind you are stamped, today glows, the rest wait. */
+  streakHtml(count: number): string {
+    const week = Math.floor((Math.min(count, 7) - 1) / 7);
+    return `<div class="streak-cal">${STREAK_REWARDS.map((r, i) => {
+      const d = i + 1 + week * 7;
+      const cls = d < Math.min(count, 7) ? 'done' : d === Math.min(count, 7) ? 'today' : '';
+      const ic = r.gilded ? 'gilded' : r.jars ? 'jar' : r.residue ? 'residue' : 'coin';
+      return `<span class="sday ${cls} ${i === 6 ? 'big' : ''}"><small>Day ${i + 1}${i === 6 && count > 7 ? '+' : ''}</small><i class="ic ic-${ic}" aria-hidden="true"></i><b>${esc(rewardText(r).split(' · ')[0])}</b>${cls === 'done' ? '<em aria-label="claimed">✓</em>' : ''}</span>`;
+    }).join('')}</div>`;
+  }
+
+  showCheckIn(count: number, reward: Reward, broken: boolean) {
+    sfx.levelUp();
+    const best = this.p.streak?.best ?? count;
+    this.modal(`<div class="checkin"><div class="exp-rays" aria-hidden="true"></div>
+      <p class="ck-kicker">Daily check-in</p>
+      <h2 class="ck-day"><i class="ic ic-spark ck-flame" aria-hidden="true"></i> Day ${count}</h2>
+      <p class="muted">${broken ? 'Your streak restarted — welcome back! ' : ''}${count >= 7 ? 'A full week! Every day from now on pays the big reward.' : `Come back tomorrow for Day ${count + 1}. Best streak: ${best} days.`}</p>
+      ${this.streakHtml(count)}
+      <div class="ck-reward"><span>Today's gift</span><b>${esc(rewardText(reward))}</b></div>
+      <button class="btn primary" data-act="close" style="width:100%">Thanks!</button></div>`);
   }
 
   setDemoPos() {
@@ -379,13 +422,16 @@ export class App {
       case 'leave': this.confirmLeave(); break;
       case 'leave-yes': void this.leaveBattle(); break;
       case 'close': this.closeModal(); break;
+      case 'medal': this.doClaimMedal(t.dataset.id!); break;
+      case 'checkin': { const st = this.p.streak; this.root.querySelector('#ckbanner')!.innerHTML = ''; if (st) this.showCheckIn(st.count, STREAK_REWARDS[Math.min(st.count, 7) - 1], t.dataset.b === '1'); break; }
+      case 'pet': this.doPet(t.dataset.id!, t); break;
       case 'result-equip': this.doEquip(t.dataset.id!); this.closeModal(); this.setView('explore'); break;
       case 'result-map': this.closeModal(); this.setView('explore'); break;
       case 'result-guide': this.closeModal(); this.setView('guide'); this.openEntry(t.dataset.id!); break;
       case 'gfilter-h': this.guideFilter.hab = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-s': this.guideFilter.state = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-t': this.guideFilter.type = t.dataset.v as any; this.renderGuide(); break;
-      case 'stab': this.stationTab = t.dataset.v as NpcId | 'hall'; if (this.view !== 'station') this.setView('station'); else this.renderStation(); this.root.querySelector('#v-station')?.scrollTo({ top: 0 }); break;
+      case 'stab': this.stationTab = t.dataset.v as NpcId | 'hall' | 'sanctuary'; if (this.view !== 'station') this.setView('station'); else this.renderStation(); this.root.querySelector('#v-station')?.scrollTo({ top: 0 }); break;
       case 'quiz': this.doQuiz(Number(t.dataset.i), Number(t.dataset.c)); break;
       case 'heal': { const r = clinicHeal(this.p, this.now()); if (r.ok) { sfx.attune(); void this.persist(); this.toast('Dr. Mossby patches you up. HP full!'); this.renderStation(); } else this.toast(r.why!); break; }
       case 'checkup': this.doCare(() => checkup(this.p, t.dataset.id!, this.day(), this.msgs = [])); break;
@@ -461,6 +507,7 @@ export class App {
 
   renderAll() { this.renderTop(); this.renderBanner(); this.renderSheet(); }
 
+  medalKey: string | null = null;
   renderTop() {
     if (!this.mode) return;
     const b = this.root.querySelector('#modeBadge')!;
@@ -479,6 +526,16 @@ export class App {
     const stb = this.root.querySelector('#tab-station')!;
     stb.querySelector('.dot')?.remove();
     if (this.stationTodo().total) stb.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Something to do at the Field Station"></i>');
+    const rb = this.root.querySelector('#tab-researcher');
+    rb?.querySelector('.dot')?.remove();
+    const ready = claimable(this.p);
+    if (ready.length) rb?.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="A medal is ready to claim"></i>');
+    const key = this.mode + ':' + ready.map((m) => m.id + claimedTier(this.p, m.id)).join(',');
+    if (this.medalKey !== null && key !== this.medalKey && this.medalKey.startsWith(this.mode + ':') && ready.length) {
+      const fresh = ready.find((m) => !this.medalKey!.includes(m.id + claimedTier(this.p, m.id)));
+      if (fresh && Date.now() > this.toastUntil && this.researcherTab !== 'medals') this.toast(`Medal ready: ${fresh.name} (${TIER_NAME[claimedTier(this.p, fresh.id) + 1]}) — claim it in Researcher → Medals.`);
+    }
+    this.medalKey = key;
     this.root.querySelector('#attrib')!.innerHTML = this.mapState === 'failed' ? proceduralSource.attributionHtml : this.source.attributionHtml;
   }
 
@@ -1044,6 +1101,7 @@ export class App {
       { id: 'companions', label: 'Companions', icon: 'team', badge: `${p.companions.length}/2` },
       { id: 'evolution', label: 'Evolution', icon: 'gilded', badge: evoReady ? String(evoReady) : '', hot: evoReady > 0 },
       { id: 'kit', label: 'Kit & Shop', icon: 'jar', badge: String(p.jars) },
+      { id: 'medals', label: 'Medals', icon: 'crate', badge: claimable(p).length ? String(claimable(p).length) : `${MEDALS.reduce((n, m) => n + claimedTier(p, m.id), 0)}/${MEDALS.length * 3}`, hot: claimable(p).length > 0 },
       { id: 'goals', label: 'Goals', icon: 'requests', badge: `${reqDone}/3`, hot: !!p.requests && reqDone < 3 },
       { id: 'settings', label: 'Settings', icon: 'shop' },
     ];
@@ -1055,6 +1113,7 @@ export class App {
       evolution: secEvo,
       kit: secKit,
       goals: `<div class="rs-grid">${secRequests}${secAssign}</div>`,
+      medals: this.medalsHtml(),
       settings: secSettings,
     };
     const ap = currentAp(p, now);
@@ -1130,15 +1189,19 @@ export class App {
     const hallTab = { badge: this.p.duel ? 'Duel!' : `${badgeCount(this.p)}/${TYPE_WARDENS.length} badges`, hot: !!this.p.duel || openNew };
     const tab = this.stationTab;
     const c2 = chapter2Info(this.p);
-    const n = tab === 'hall' ? { name: 'Warden Hall', role: `Chapter 2 · ${c2.title}`, hello: [c2.goal] } : NPCS[tab];
+    const res = residents(this.p);
+    const pl = petsLeft(this.p, this.day());
+    const sanctTab = { badge: res.length ? (pl ? `${pl} pets` : '✓') : '—', hot: res.length > 0 && pl > 0 };
+    const sHello = res.length ? [`${SPECIES_BY_ID[res[0]].name} is waiting for you!`, 'Everyone is napping in the sun.', 'Someone wants a scratch behind the ears.'] : ['It is quiet here. Catch a Lingerling to bring it home.'];
+    const n = tab === 'hall' ? { name: 'Warden Hall', role: `Chapter 2 · ${c2.title}`, hello: [c2.goal] } : tab === 'sanctuary' ? { name: 'Sanctuary', role: `${res.length} Lingerling${res.length === 1 ? '' : 's'} at home`, hello: sHello } : NPCS[tab];
     const hello = n.hello[(this.day() + tab.length) % n.hello.length];
-    const body = tab === 'hall' ? this.hallHtml() : tab === 'wren' ? this.lessonsHtml() : tab === 'mossby' ? this.clinicHtml() : this.expeditionsHtml();
+    const body = tab === 'sanctuary' ? this.sanctuaryHtml() : tab === 'hall' ? this.hallHtml() : tab === 'wren' ? this.lessonsHtml() : tab === 'mossby' ? this.clinicHtml() : this.expeditionsHtml();
     el.innerHTML = `<div class="rs st">
       <header class="rs-head card st-head"><div class="rs-id"><span class="st-logo" aria-hidden="true">${ICONS.station}</span><div class="rs-name"><b>Field Station</b><small class="muted">Learn, care and explore — no catching needed.</small></div></div>
         <div class="rs-kit"><span class="rs-stat"><i class="ic ic-coin" aria-hidden="true"></i><b>${this.p.coins}</b><small>coins</small></span><span class="rs-stat"><i class="ic ic-residue" aria-hidden="true"></i><b>${this.p.residue}</b><small>Residue</small></span></div></header>
-      <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers"><button role="tab" id="tab-hall" aria-selected="${tab === 'hall'}" data-act="stab" data-v="hall" class="${tab === 'hall' ? 'on' : ''}">${wardenSvg('grand', 34)}<span>Warden Hall</span><em class="${hallTab.hot ? 'hot' : ''}">${hallTab.badge}</em></button>${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
+      <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers"><button role="tab" id="tab-hall" aria-selected="${tab === 'hall'}" data-act="stab" data-v="hall" class="${tab === 'hall' ? 'on' : ''}">${wardenSvg('grand', 34)}<span>Warden Hall</span><em class="${hallTab.hot ? 'hot' : ''}">${hallTab.badge}</em></button><button role="tab" id="tab-sanct" aria-selected="${tab === 'sanctuary'}" data-act="stab" data-v="sanctuary" class="${tab === 'sanctuary' ? 'on' : ''}">${res.length ? creatureSvg(res[0], { size: 34 }) : npcSvg('mossby', 34)}<span>Sanctuary</span><em class="${sanctTab.hot ? 'hot' : ''}">${sanctTab.badge}</em></button>${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
       <section class="rs-body" role="tabpanel">
-        <div class="card npc-card npc-${tab}">${tab === 'hall' ? wardenSvg('grand', 96, true) : npcSvg(tab, 96, true)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
+        <div class="card npc-card npc-${tab}">${tab === 'hall' ? wardenSvg('grand', 96, true) : tab === 'sanctuary' ? (res.length ? creatureSvg(res[0], { size: 96, live: true }) : npcSvg('mossby', 96, true)) : npcSvg(tab, 96, true)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
         ${body}
       </section></div>`;
   }
@@ -1360,6 +1423,80 @@ export class App {
         <div class="dlog">${d.log.slice(-3).map((l) => `<p>${esc(l)}</p>`).join('')}</div>
         <button class="btn ghosted small" data-act="d-quit">Leave duel</button>
       </div></div>`;
+  }
+
+  // ------------------------------------------------------------------ Field Medals
+  medalsHtml(): string {
+    const p = this.p;
+    const got = MEDALS.reduce((n, m) => n + claimedTier(p, m.id), 0);
+    const st = p.streak;
+    const cards = MEDALS.map((m) => {
+      const c = claimedTier(p, m.id);
+      const r = reached(p, m);
+      const v = m.metric(p);
+      const next = m.goals[Math.min(c, 2)];
+      const ready = r > c;
+      const pct = c >= 3 ? 100 : Math.min(100, (100 * v) / next);
+      return `<div class="medal-card t${c} ${ready ? 'ready' : ''}">
+        <span class="medallion t${c}" aria-hidden="true"><i class="ic ic-${m.icon}"></i></span>
+        <div class="mc-t"><b>${esc(m.name)}</b>${c ? `<span class="mtier t${c}">${TIER_NAME[c]}</span>` : ''}<small class="muted">${esc(m.text)}</small>
+          <span class="mpips">${m.goals.map((g, i) => `<i class="${i < c ? 'on t' + (i + 1) : i < r ? 'ready' : ''}" title="${TIER_NAME[i + 1]}: ${g}">${g}</i>`).join('')}</span>
+          ${c >= 3 ? '<small class="good">All tiers complete!</small>' : `<span class="bar xp" aria-label="${v} of ${next}"><i style="width:${pct}%"></i></span><small class="muted">${Math.min(v, next)}/${next} for ${TIER_NAME[c + 1]}</small>`}</div>
+        ${ready ? `<button class="btn primary" data-act="medal" data-id="${m.id}">Claim<small>${TIER_NAME[c + 1]}</small></button>` : ''}</div>`;
+    }).join('');
+    return `<div class="card"><div class="req-head"><h2>Field Medals</h2><span class="chip">${got}/${MEDALS.length * 3} earned</span></div>
+      <p class="fine">Long-term goals. Every medal has Bronze, Silver and Gold tiers, each with its own reward.</p>
+      ${st ? `<div class="streak-box"><div class="row between"><b><i class="ic ic-spark" aria-hidden="true"></i> Daily streak: ${st.count} day${st.count > 1 ? 's' : ''}</b><small class="muted">Best ${st.best} · ${st.total} check-ins</small></div>${this.streakHtml(st.count)}</div>` : ''}
+      <div class="medal-grid">${cards}</div></div>`;
+  }
+
+  doClaimMedal(id: string) {
+    const m = MEDALS.find((x) => x.id === id);
+    const r = claimMedal(this.p, id);
+    if (!m || !r) return;
+    sfx.fanfare();
+    void this.persist();
+    this.renderTop(); this.renderResearcher();
+    this.modal(`<div class="medal-won t${r.tier}"><div class="exp-rays" aria-hidden="true"></div>
+      <span class="medallion big t${r.tier}" aria-hidden="true"><i class="ic ic-${m.icon}"></i></span>
+      <p class="ck-kicker">${TIER_NAME[r.tier]} medal</p><h2>${esc(m.name)}</h2>
+      <div class="ck-reward"><span>Reward</span><b>${esc(rewardText(r.reward))}</b></div>
+      ${r.levels ? `<p class="good" style="text-align:center">Level up! You're now level ${this.p.level}.</p>` : ''}
+      <button class="btn primary" data-act="close" style="width:100%">Wonderful!</button></div>`);
+  }
+
+  // ------------------------------------------------------------------ Sanctuary
+  sanctuaryHtml(): string {
+    const p = this.p;
+    const day = this.day();
+    const ids = residents(p);
+    const left = petsLeft(p, day);
+    const petted = sanctuary(p, day).petted;
+    if (!ids.length) return '<div class="card"><p class="muted">Capture a Lingerling and it will come to live here.</p></div>';
+    const hab: Habitat = 'green';
+    const phase = phaseOfHour(new Date(this.now()).getHours());
+    const spots = ids.map((id, i) => {
+      const x = 10 + ((i * 37) % 80), y = 56 + ((i * 29) % 34);
+      const done = petted.includes(id);
+      return `<button class="resident ${done ? 'petted' : ''}" data-act="pet" data-id="${id}" style="left:${x}%;top:${y}%;--d:${(i * 1.7) % 6}s;--dx:${i % 2 ? -1 : 1}" aria-label="Pet ${esc(SPECIES_BY_ID[id].name)}${done ? ' (already petted today)' : ''}">${creatureSvg(id, { size: 64 })}<span class="rhearts">${this.hearts(id)}</span></button>`;
+    }).join('');
+    return `<div class="card"><div class="req-head"><h2>Sanctuary</h2><span class="chip ${left ? '' : 'muted'}">${left}/${PETS_PER_DAY} pets left today</span></div>
+      <p class="fine">Your Lingerlings relax here. Tap one to give it a pet: +3 Bond each, up to ${PETS_PER_DAY} a day. Your closest friends come first.</p>
+      <div class="sanct">${backdropSvg(hab, phase)}<div class="sanct-yard">${spots}</div></div></div>`;
+  }
+
+  doPet(id: string, btn: HTMLElement) {
+    const r = pet(this.p, id, this.day());
+    if (!r.ok) { this.toast(r.why!); return; }
+    sfx.pet();
+    void this.persist();
+    btn.classList.add('petting');
+    const burst = document.createElement('span');
+    burst.className = 'heart-burst'; burst.setAttribute('aria-hidden', 'true');
+    burst.innerHTML = '<i>♥</i><i>♥</i><i>♥</i><i>♥</i><i>♥</i>';
+    btn.appendChild(burst);
+    this.toast(r.text!);
+    setTimeout(() => { if (this.view === 'station' && this.stationTab === 'sanctuary') this.renderStation(); }, 1100);
   }
 
   lessonsHtml(): string {

@@ -3,6 +3,7 @@
  * so the last state always wins. Contains no coordinates or cell ids.
  */
 import { isValidDuel, validWardenState } from '../game/wardens';
+import { validExtras } from '../game/medals';
 import { isValidBattle } from '../game/battle';
 import { type Mode, type Profile, BASE_ABILITIES, newProfile } from '../game/profile';
 import { SPECIES_BY_ID } from '../data/species';
@@ -50,6 +51,7 @@ function validProfile(p: any, mode: Mode): string | null {
   }
   if (!validWardenState(p.wardens)) return 'bad warden progress';
   if (p.duel != null && !isValidDuel(p.duel)) return 'bad duel state';
+  { const bad = validExtras(p); if (bad) return bad; }
   // Privacy guard: refuse anything that looks like raw coordinates.
   const text = JSON.stringify(p);
   if (/"(lat|lon|latitude|longitude|cellKey)"\s*:/.test(text)) return 'save contains location fields';

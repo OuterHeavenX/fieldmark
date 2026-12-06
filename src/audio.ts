@@ -32,6 +32,8 @@ export const sfx = {
   attune() { [523, 659, 784].forEach((f, i) => tone(f, i * 0.07, 0.25, 'sine', 0.07)); },
   capture() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.09, 0.35, 'triangle', 0.08)); },
   fail() { tone(330, 0, 0.12, 'square', 0.05); tone(247, 0.1, 0.2, 'square', 0.05); },
+  /** A happy little purr-chirp for petting. */
+  pet() { [660, 880, 990].forEach((f, i) => tone(f, i * 0.07, 0.12, 'sine', 0.05)); },
   /** The rare-signal tell: three short chimes. */
   chimes() { [1318, 1318, 1318].forEach((f, i) => tone(f, i * 0.22, 0.14, 'sine', 0.06)); },
   /** Triumphant: a rising fanfare that lands on a bright major chord. */
