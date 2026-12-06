@@ -28,7 +28,7 @@ function splitAlpha(c: string): [string, number] {
 }
 
 function sourceFor(key: string): string {
-  if (key.startsWith('npc:')) return npcSource(key.slice(4) as NpcId);
+  if (key.startsWith('npc:')) return npcSource(key.slice(4));
   return creatureSource(key);
 }
 

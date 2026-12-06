@@ -846,3 +846,108 @@ canvas.c3d-live:active { cursor: grabbing; }
 @keyframes stampIn { from { transform: rotate(9deg) scale(2.6); opacity: 0; } to { transform: rotate(9deg) scale(1); opacity: 1; } }
 .rm .exp-win *, .rm .exp-win { animation-delay: 0s !important; animation-duration: 0s !important; }
 @media (prefers-reduced-motion: reduce) { .rm-auto .exp-win * { animation-delay: 0s !important; animation-duration: 0s !important; } }
+
+/* ---------- Chapter 2: Warden Hall ---------- */
+.badge-case { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+.wbadge { display: grid; justify-items: center; gap: 3px; padding: 8px 2px 6px; border-radius: 14px; border: 2px dashed var(--line); background: var(--paper2); filter: grayscale(1); opacity: .45; }
+.wbadge small { font-size: 10px; font-weight: 800; color: var(--ink2); }
+.wbadge.on { filter: none; opacity: 1; border: 2px solid var(--ink); background: radial-gradient(circle at 50% 35%, #fff8d6, #ffd96a); box-shadow: 0 2px 0 var(--ink); }
+.hall-tier { margin: 14px 0 0; }
+.hall-tier h3 { margin: 0 0 8px; }
+.hall-tier h3 .muted { font-size: 13px; font-weight: 600; }
+.hall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.wcard { position: relative; display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 10px; border: 2px solid var(--ink); border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--tc) 18%, #fff) 0%, var(--card) 60%); box-shadow: 0 3px 0 var(--ink); }
+.wcard.locked { filter: grayscale(.85); opacity: .7; }
+.wcard.won { background: linear-gradient(135deg, #fff4c8 0%, var(--card) 70%); }
+.wcard-art { position: relative; display: grid; place-items: center; }
+.wstamp { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%) rotate(-8deg); padding: 2px 7px; border: 2px solid #d9362b; border-radius: 6px; color: #d9362b; background: rgba(255,250,235,.95); font: 900 11px/1.2 ui-rounded, system-ui; letter-spacing: .08em; z-index: 2; }
+.wcard-body { display: grid; gap: 3px; align-content: start; min-width: 0; }
+.wcard-body small { font-size: 12px; }
+.wmeta { display: flex; flex-wrap: wrap; gap: 4px; }
+.wteam { display: flex; gap: 2px; }
+.wbtn { margin-top: 4px; width: 100%; }
+
+/* team picker */
+.picker-head { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; padding: 8px; border-radius: 16px; background: color-mix(in srgb, var(--tc) 16%, #fff); border: 2px solid var(--ink); margin-bottom: 8px; }
+.picker-head h2 { margin: 0; }
+.picker-head .speech { margin: 4px 0 0; }
+.pick-team { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px; }
+.pslot { display: grid; justify-items: center; gap: 2px; min-height: 84px; place-content: center; border: 2px solid var(--ink); border-radius: 16px; background: var(--card); box-shadow: 0 2px 0 var(--ink); font: inherit; cursor: pointer; }
+.pslot small { font-weight: 800; font-size: 11px; color: var(--ink2); }
+.pslot.empty { border-style: dashed; border-color: var(--line); box-shadow: none; color: var(--line); font-size: 28px; font-weight: 900; cursor: default; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; max-height: 42dvh; overflow-y: auto; margin-bottom: 10px; padding: 2px; }
+.pchoice { position: relative; display: grid; grid-template-columns: 52px 1fr; gap: 6px; align-items: center; text-align: left; padding: 6px 8px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; }
+.pchoice.on { border-color: var(--ink); background: #fff6d6; box-shadow: 0 2px 0 var(--ink); }
+.pchoice span { display: grid; gap: 1px; min-width: 0; }
+.pchoice small { font-size: 12px; color: var(--ink2); }
+.pchoice em { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 10px; font-weight: 800; color: #b0790a; }
+.mtag { justify-self: start; font-size: 11px; font-weight: 800; padding: 0 7px; border-radius: 99px; background: var(--paper2); color: var(--ink2); }
+.mtag.good { background: #dff5df; color: #23803a; } .mtag.bad { background: #ffe1dc; color: #c0392b; }
+
+/* duel */
+.duel { display: grid; gap: 8px; }
+.duel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; }
+.duel-top small { display: block; font-size: 12px; }
+.pips { display: inline-flex; gap: 4px; }
+.pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: #ffd23a; }
+.pip.cur { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+.pip.out { background: #c9bfae; }
+.duel-stage { position: relative; height: 252px; border: 2px solid var(--ink); border-radius: 20px; overflow: hidden; background: radial-gradient(ellipse at 70% 30%, color-mix(in srgb, var(--tc) 55%, #fff) 0%, transparent 60%), radial-gradient(ellipse at 25% 85%, color-mix(in srgb, var(--yc) 45%, #fff) 0%, transparent 60%), linear-gradient(#fff7e2, #f2e3c4); box-shadow: 0 3px 0 var(--ink); }
+.duel-stage::after { content: ''; position: absolute; left: -10%; right: -10%; bottom: -30px; height: 120px; border-radius: 50%; background: rgba(120, 90, 50, .14); }
+.duel-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.28) 0 8deg, transparent 8deg 22deg); }
+.duel-stage.anim .duel-rays { animation: auraSpin 30s linear infinite; }
+.dside { position: absolute; z-index: 2; display: flex; align-items: center; gap: 6px; }
+.dfoe { top: 10px; right: 10px; flex-direction: row; }
+.dyou { bottom: 10px; left: 10px; }
+.dplate { display: grid; gap: 3px; min-width: 120px; max-width: 150px; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 12px; background: rgba(255,252,242,.94); box-shadow: 0 2px 0 var(--ink); font-size: 13px; }
+.dfoe .dplate { order: -1; align-self: flex-start; }
+.dyou .dplate { align-self: flex-end; }
+.dplate .bar { height: 10px; }
+.dplate small { font-size: 11px; color: var(--ink2); }
+.dplate .chg, .dplate .grd, .dplate .stg { justify-self: start; font: 900 10px/1.4 ui-rounded, system-ui; letter-spacing: .06em; padding: 0 6px; border-radius: 6px; color: #fff; background: #e8603a; }
+.dplate .grd { background: #5a7fb8; } .dplate .stg { background: #23a35a; }
+.duel-stage.anim .dplate .chg { animation: blinkTag .7s steps(2) infinite; }
+@keyframes blinkTag { 50% { opacity: .35; } }
+.dside .art { line-height: 0; }
+.duel-stage.anim .anim-hit .art { animation: shake .35s; }
+.dfx { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.dmg { position: absolute; font: 900 30px/1 ui-rounded, system-ui; color: #fff; -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); animation: dmgUp 1s ease-out forwards; }
+.dmg.you-hit { right: 26%; top: 24%; color: #ffd23a; }
+.dmg.foe-hit { left: 22%; bottom: 36%; color: #ff6b6b; }
+.dmg.heal { left: 24%; bottom: 44%; color: #6be08a; }
+.dmg + .dmg { animation-delay: .3s; }
+@keyframes dmgUp { 0% { transform: translateY(10px) scale(.6); opacity: 0; } 20% { transform: translateY(0) scale(1.15); opacity: 1; } 100% { transform: translateY(-36px) scale(1); opacity: 0; } }
+.duel .intent { margin: 0; }
+.duel .intent > div { display: grid; gap: 1px; } .duel .intent small { font-size: 11px; color: var(--ink2); } .duel .intent span { font-size: 13px; color: var(--ink2); }
+.duel .intent.warn { border-color: var(--bad); background: #fff0ea; }
+.duel .intent .ic { width: 26px; height: 26px; flex: none; }
+.duel-ctrl { display: grid; gap: 8px; }
+.spirit { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 4px; }
+.spirit i { width: 14px; height: 14px; border-radius: 4px; transform: rotate(45deg); border: 2px solid var(--ink); background: #efe7f7; }
+.spirit i.on { background: linear-gradient(135deg, #b88aff, #6a4dff); }
+.dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dbtn { min-height: 60px; }
+.dbtn.good { background: linear-gradient(#e8ffe6, #c8f2c2); }
+.dbench { display: grid; gap: 6px; }
+.dbench:empty { display: none; }
+.bench { display: grid; grid-template-columns: 44px 1fr; gap: 6px; align-items: center; text-align: left; padding: 4px 8px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); font: inherit; color: var(--ink); cursor: pointer; }
+.bench span { display: grid; } .bench small { font-size: 12px; color: var(--ink2); }
+.bench.out { opacity: .5; filter: grayscale(1); }
+.bench.pulse { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); animation: benchPulse 1s ease-in-out infinite; }
+@keyframes benchPulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 10%, transparent); } }
+.dlog { font-size: 13px; color: var(--ink2); border-top: 1px dashed var(--line); padding-top: 6px; }
+.dlog p { margin: 2px 0; }
+.dlog p:last-child { color: var(--ink); font-weight: 600; }
+.btn.small { min-height: 36px; padding: 4px 12px; font-size: 13px; justify-self: center; }
+@media (min-width: 720px) { .duel-stage { height: 340px; } .dgrid { grid-template-columns: repeat(4, 1fr); } }
+
+/* duel results */
+.duel-win .medal { position: relative; z-index: 3; display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6c0, #ffc93a 55%, #d4901a); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink), 0 0 24px rgba(255,210,80,.9); animation: medalIn .8s .5s cubic-bezier(.2,1.8,.5,1) both; }
+.duel-win .medal b { font-size: 36px; color: #fff; }
+@keyframes medalIn { from { transform: scale(0) rotate(-180deg); } to { transform: scale(1) rotate(0); } }
+.duel-win.grand .exp-ribbon .ribbon { background: linear-gradient(#d8b4ff, #8a5ad8); color: #fff; text-shadow: 0 1px 0 #4a2a8a; }
+.duel-win.grand .exp-ribbon .ribbon::before, .duel-win.grand .exp-ribbon .ribbon::after { background: #6a3ab8; }
+.duel-win .exp-sub { font-style: italic; }
+.duel-lose h2 { margin: 0; }
+.tips { margin: 8px 0; padding-left: 20px; font-size: 14px; } .tips li { margin: 4px 0; }
+.rm .duel-win .medal { animation: none; }

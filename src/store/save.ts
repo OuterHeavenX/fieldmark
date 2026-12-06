@@ -2,6 +2,7 @@
  * Versioned save file in IndexedDB (localStorage fallback). Writes are serialized
  * so the last state always wins. Contains no coordinates or cell ids.
  */
+import { isValidDuel, validWardenState } from '../game/wardens';
 import { isValidBattle } from '../game/battle';
 import { type Mode, type Profile, BASE_ABILITIES, newProfile } from '../game/profile';
 import { SPECIES_BY_ID } from '../data/species';
@@ -47,6 +48,8 @@ function validProfile(p: any, mode: Mode): string | null {
     const ex = p.station?.expeditions;
     if (ex !== undefined && (!Array.isArray(ex) || ex.length > 3 || !ex.every((e: any) => e && SPECIES_BY_ID[e.id] && ['meadow', 'quarry', 'harbor', 'hills'].includes(e.dest) && isNum(e.start) && isNum(e.end) && isNum(e.seed)))) return 'bad expeditions';
   }
+  if (!validWardenState(p.wardens)) return 'bad warden progress';
+  if (p.duel != null && !isValidDuel(p.duel)) return 'bad duel state';
   // Privacy guard: refuse anything that looks like raw coordinates.
   const text = JSON.stringify(p);
   if (/"(lat|lon|latitude|longitude|cellKey)"\s*:/.test(text)) return 'save contains location fields';
@@ -92,6 +95,7 @@ function migrate(s: SaveFile): SaveFile {
     p.bond ??= {};
     p.station ??= { expeditions: [] };
     p.station.expeditions ??= [];
+    p.duel ??= null;
   }
   return { ...s, schema: SCHEMA };
 }

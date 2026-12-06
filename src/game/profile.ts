@@ -64,6 +64,10 @@ export interface Profile {
   bond?: Record<string, number>;
   /** Field Station: lessons, clinic care, expeditions */
   station?: import('./station').StationState;
+  /** Chapter 2: Warden badges and gifts (see wardens.ts) */
+  wardens?: import('./wardens').WardenState;
+  /** An unfinished Warden duel (see duel.ts) */
+  duel?: import('./duel').DuelState | null;
 }
 
 export const BASE_ABILITIES: AbilityId[] = ['probe', 'brace', 'attune', 'bind'];

@@ -602,7 +602,7 @@ try {
     await page.click('#modal [data-act="close"]');
     await page.click('#tab-station');
     await page.waitForSelector('#v-station .npc-card canvas.c3d-live', { timeout: 20000 });
-    await page.waitForFunction(() => document.querySelectorAll('#v-station .st-nav img.c3d-img').length === 3, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll('#v-station .st-nav img.c3d-img').length === 4, null, { timeout: 20000 });
     check('Field Station characters are 3D', true);
     await page.screenshot({ path: OUT + '32-3d-station.png' });
     await page.click('#tab-explore');
@@ -625,6 +625,87 @@ try {
     const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return r.settings.threeD; });
     check('the 3D setting is saved', saved === false);
     check('no script errors with 3D art', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 11. Chapter 2: Warden Hall and duels
+  {
+    const ctx = await newCtx();
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(BASE);
+    await page.click('[data-act="start-demo"]');
+    await page.waitForSelector('.sig');
+    await page.evaluate(() => { const a = window.__fm; ['candlewick', 'kilnfox', 'kitewisp', 'fizzfin', 'cobblecub', 'curbsprout'].forEach((id) => { a.p.guide[id] = { state: 'cataloged', seen: 1, captures: 1, firstSeen: 1, copies: 1 }; }); a.p.level = 3; a.closeModal(); document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+    await page.click('#tab-station');
+    await page.click('#tab-hall');
+    check('Warden Hall lists 12 Wardens with a badge case', (await page.$$('#v-station .wcard')).length === 12 && (await page.$$('#v-station .wbadge')).length === 11);
+    check('only tier I Wardens are open at first', (await page.$$('#v-station .wcard:not(.locked)')).length === 3);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: OUT + '34-warden-hall.png' });
+    await page.click('#v-station [data-act="w-pick"][data-id="leaf"]');
+    await page.waitForSelector('#modal .picker');
+    const picked = await page.$$eval('#modal .pslot:not(.empty)', (els) => els.length);
+    check('the team picker pre-fills a suggested team', picked >= 2, String(picked));
+    check('the picker marks strong picks against the Warden', !!(await page.$('#modal .mtag.good')));
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: OUT + '35-team-picker.png' });
+    await page.click('#modal [data-act="w-start"]');
+    await page.waitForSelector('#v-battle .duel');
+    check('a duel opens in the Battle tab with both Lingerlings', (await page.$$('#v-battle .duel .dside')).length === 2 && !!(await page.$('#v-battle .duel .intent')));
+    await page.click('#v-battle [data-act="d-act"][data-k="strike"]');
+    await page.waitForTimeout(300);
+    check('striking deals damage to the Warden’s Lingerling', await page.evaluate(() => { const d = window.__fm.p.duel; return d.foe[d.fa].hp < d.foe[d.fa].maxHp || d.foe.some((f) => f.tired); }));
+    await page.waitForTimeout(900);
+    await page.evaluate(() => document.querySelector('#v-battle').scrollTo(0, 0));
+    await page.screenshot({ path: OUT + '36-duel.png' });
+    // the duel is saved: reload resumes it
+    await page.reload();
+    await page.waitForSelector('.sig, #v-battle');
+    await page.click('#tab-battle');
+    check('a duel in progress survives a reload', !!(await page.$('#v-battle .duel')));
+    // play it out with sensible moves
+    const outcome = await page.evaluate(async () => {
+      const a = window.__fm;
+      for (let i = 0; i < 80 && a.p.duel && !a.p.duel.outcome; i++) {
+        const d = a.p.duel;
+        if (d.mustSwap) { a.duelAct({ kind: 'swap', to: d.you.findIndex((x) => !x.tired) }); continue; }
+        const intent = d.charging ? 'sig' : null;
+        a.duelAct(intent ? { kind: 'guard' } : d.spirit >= 3 ? { kind: 'sig' } : { kind: 'strike' });
+      }
+      return a.p.duel?.outcome ?? 'resolved';
+    });
+    await page.waitForSelector('#modal .duel-win, #modal .duel-lose', { timeout: 5000 });
+    const won = !!(await page.$('#modal .duel-win'));
+    check('the duel ends with a result screen', true, won ? 'won' : 'lost');
+    if (!won) {
+      // force a win to test the reward path
+      await page.click('#modal [data-act="w-hall"]');
+      await page.evaluate(() => { const a = window.__fm; a.duelPick = { id: 'leaf', team: ['candlewick', 'kilnfox'] }; a.startDuel(); a.p.duel.outcome = 'won'; a.finishDuel(); });
+      await page.waitForSelector('#modal .duel-win');
+    }
+    check('winning earns the Sprout Badge and shows the gift', /Sprout Badge/.test(await page.textContent('#modal')) && !!(await page.$('#modal .exp-find')));
+    await page.waitForTimeout(2200);
+    await page.screenshot({ path: OUT + '37-badge-earned.png' });
+    check('the badge is saved and the gift signal appears on the map', await page.evaluate(() => { const a = window.__fm; return !!a.p.wardens.badges.leaf && a.signals.some((s) => s.lead && s.lead.startsWith('w2:gift:leaf')); }));
+    await page.click('#modal [data-act="result-map"]');
+    await page.click('#tab-station');
+    await page.click('#tab-hall');
+    check('the badge case shows the earned badge', (await page.$$('#v-station .wbadge.on')).length === 1);
+    // loss screen
+    await page.evaluate(() => { const a = window.__fm; a.duelPick = { id: 'gale', team: ['curbsprout'] }; a.startDuel(); a.p.duel.outcome = 'lost'; a.finishDuel(); });
+    await page.waitForSelector('#modal .duel-lose');
+    check('a lost duel explains what to try next', /Try leading with/.test(await page.textContent('#modal')) && !!(await page.$('#modal .tchip')));
+    await page.screenshot({ path: OUT + '38-duel-lost.png' });
+    // Chapter 2 banner after Chapter 1
+    await page.evaluate(() => { const a = window.__fm; a.p.chapter.step = 7; a.closeModal(); a.renderTop(); });
+    check('after Chapter 1 the goal pill shows Chapter 2', /Chapter 2/.test(await page.textContent('#goalPill')) && /badges/.test(await page.textContent('#goalPill')));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check('no horizontal overflow in the Warden screens', !overflow);
+    const saved = await page.evaluate(async () => { const r = await new Promise((res) => { const q = indexedDB.open('fieldmarks', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => res(g.result); }; }); return JSON.stringify(r); });
+    check('Warden progress saves with no location fields', /"wardens"/.test(saved) && !/"(lat|lon|latitude|longitude|cellKey)"/.test(saved));
+    check('no script errors in the Warden screens', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 } catch (e) {

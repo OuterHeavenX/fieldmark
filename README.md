@@ -218,6 +218,49 @@ The fifth tab gives you ways to progress without catching anything. Rules are in
 - **Celebrations:** a level-up ribbon with confetti, a full-screen "A RARE / ULTRA RARE / LEGENDARY LINGERLING APPEARS!" splash, and a chapter ending scene with the Midnight Terminus departing.
 - **Reduced motion:** all of these respect the setting. Effects and the jar animation are skipped, and splashes stay brief and static.
 
+## Chapter 2: The Eleven Wardens
+
+Chapter 2 adds the **Warden Hall** at the Field Station. It has eleven original Wardens, one for each type, plus **Grand Warden Halcyon**. Every Warden is a 3D character like the Station helpers.
+
+**Unlocking.** Wardens open in tiers as you earn badges:
+
+| Tier | Opens at | Wardens |
+|---|---|---|
+| I | open from the start | Fern (Leaf), Zephyr (Gale), Clod (Terra) |
+| II | 2 badges | Marina (Tide), Volta (Spark), Basalt (Stone) |
+| III | 4 badges | Rivet (Steel), Cinder (Ember), Flurry (Frost) |
+| IV | 7 badges | Lumen (Glow), Umbra (Shade) |
+| Finale | all 11 badges | Grand Warden Halcyon, with a mixed team |
+
+**Duels.** You pick a team of up to three captured Lingerlings. The picker suggests counters and marks each Lingerling as strong, even or weak against that Warden. Each turn you choose one action, then the Warden replies:
+
+| Action | What it does |
+|---|---|
+| **Strike** | A type move. Damage is Attack × type matchup (×1.5 or ×0.75). +1 Spirit. |
+| **Guard** | Halves the next hit and gives +2 Spirit. Guarding a telegraphed *charged* Signature blocks two thirds of it and knocks the Warden off balance, so your next hit does ×1.5. |
+| **Signature** | Costs 3 Spirit. Double damage. |
+| **Cheer** | Once per duel. Heals 40%. |
+| **Swap** | Brings in another Lingerling. It's free when the active one is tired out. |
+
+- The Warden shows its next move in advance, as wild Lingerlings do.
+- Tier III and higher Wardens swap out a Lingerling that is weak against yours.
+- Your Lingerlings' duel stats grow with your level, Power and Resolve, research (5+ captures) and Bond.
+
+Duels are pure and seeded (`src/game/duel.ts`), so a reload never re-rolls a turn, and a duel in progress is saved.
+
+**Balance.** Unit tests play every Warden from start to finish:
+- At its recommended level, sensible play with a good team wins at least 80% of the time.
+- Against tier III and higher Wardens, mashing Strike with a poorly matched team loses.
+
+**Rewards.**
+- **First win:** the Warden's badge, XP, coins and jars (plus a Gilded Jar from tier II on).
+- **Warden's gift:** a rare Lingerling of that Warden's type appears beside you on the map. If it slips away, a new one appears.
+- **Rematches** pay smaller rewards once a day.
+- **A loss** costs nothing and still adds a little Bond.
+- **Grand Warden:** beating Halcyon completes Chapter 2 and makes you a Grand Researcher.
+
+Warden progress is stored in the save without any location data. The gift signals are abstract chapter leads placed beside you.
+
 ## 3D Lingerlings and characters
 
 Every Lingerling and every Field Station character is a 3D model rendered with [three.js](https://threejs.org) (0.169.0).

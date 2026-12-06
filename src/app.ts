@@ -4,6 +4,10 @@ import { creatureDataUrl, creatureSvg } from './art/creatures';
 import { mode3d, enable3d, disable3d, webglAvailable } from './art/mode3d';
 import { backdropSvg } from './art/backdrops';
 import { npcSvg, typeChip, typeIcon, NPCS, type NpcId } from './art/npcs';
+import { wardenSvg } from './art/wardens';
+import { BADGE_NAME, MOVES, TYPE_WARDENS, WARDENS, WARDEN_BY_ID, type WardenId } from './data/wardens';
+import { actDuel, canAct, foeIntent, foeIntentText, MAX_TEAM, SIG_COST, SPIRIT_MAX, suggestTeam, yourFighter, type DuelAction, type DuelEvent } from './game/duel';
+import { badgeCount, beginDuel, canChallenge, caughtIds, chapter2Info, duelStats, firstWinReward, rematchReward, resolveDuel, wardenState, type DuelResult } from './game/wardens';
 import { STRONG, TYPES, TYPE_IDS, counters, effectiveness, type ElemType } from './data/types';
 import {
   answerQuiz, BOND_LEVELS, bondLevel, bondOf, canCare, canSend, checkup, checkupsLeft, claimExpedition, clinicHeal, DEST_IDS, DESTS, expeditionReward,
@@ -70,7 +74,8 @@ export class App {
   busy = false;
   lastBattle: BattleState | null = null;
   researcherTab = 'lingerlings';
-  stationTab: NpcId = 'wren';
+  stationTab: NpcId | 'hall' = 'wren';
+  duelPick: { id: WardenId; team: string[] } | null = null;
   careAll = false;
   lingerPage = 0;
   /** Visual effects to play on the next battle render (cleared after use). */
@@ -348,7 +353,14 @@ export class App {
       case 'start-live': sfx.tap(); void this.enterMode('live'); break;
       case 'start-demo': sfx.tap(); void this.enterMode('demo'); break;
       case 'tab': this.setView(t.dataset.v as View); break;
-      case 'goal': this.setView('explore'); this.sheetOpen = true; this.renderSheet(); break;
+      case 'goal': if (this.p.chapter.step >= 7) { this.stationTab = 'hall'; this.setView('station'); break; } this.setView('explore'); this.sheetOpen = true; this.renderSheet(); break;
+      case 'w-pick': this.openTeamPicker(t.dataset.id as WardenId); break;
+      case 'w-toggle': this.toggleTeam(t.dataset.id!); break;
+      case 'w-start': this.startDuel(); break;
+      case 'd-act': this.duelAct({ kind: t.dataset.k as 'strike' | 'guard' | 'sig' | 'cheer' }); break;
+      case 'd-swap': this.duelAct({ kind: 'swap', to: Number(t.dataset.i) }); break;
+      case 'd-quit': this.forfeitDuel(); break;
+      case 'w-hall': this.closeModal(); this.stationTab = 'hall'; this.setView('station'); break;
       case 'mute': this.save.settings.muted = !this.save.settings.muted; setMuted(this.save.settings.muted); void this.persist(); this.renderTop(); break;
       case 'recenter': this.follow = true; this.centerOnPlayer(); break;
       case 'zoom': this.renderer.zoom = Math.max(14.8, Math.min(18, this.renderer.zoom + Number(t.dataset.d))); this.refreshSignals(); break;
@@ -373,7 +385,7 @@ export class App {
       case 'gfilter-h': this.guideFilter.hab = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-s': this.guideFilter.state = t.dataset.v as any; this.renderGuide(); break;
       case 'gfilter-t': this.guideFilter.type = t.dataset.v as any; this.renderGuide(); break;
-      case 'stab': this.stationTab = t.dataset.v as NpcId; if (this.view !== 'station') this.setView('station'); else this.renderStation(); this.root.querySelector('#v-station')?.scrollTo({ top: 0 }); break;
+      case 'stab': this.stationTab = t.dataset.v as NpcId | 'hall'; if (this.view !== 'station') this.setView('station'); else this.renderStation(); this.root.querySelector('#v-station')?.scrollTo({ top: 0 }); break;
       case 'quiz': this.doQuiz(Number(t.dataset.i), Number(t.dataset.c)); break;
       case 'heal': { const r = clinicHeal(this.p, this.now()); if (r.ok) { sfx.attune(); void this.persist(); this.toast('Dr. Mossby patches you up. HP full!'); this.renderStation(); } else this.toast(r.why!); break; }
       case 'checkup': this.doCare(() => checkup(this.p, t.dataset.id!, this.day(), this.msgs = [])); break;
@@ -456,13 +468,14 @@ export class App {
     b.textContent = this.mode === 'demo' ? 'Demo' : 'Live';
     b.className = 'badge' + (this.mode === 'live' ? ' live' : '');
     this.root.querySelector('#goalText')!.textContent = stepInfo(this.p).goal;
+    this.root.querySelector('#goalPill small')!.textContent = this.p.chapter.step >= 7 ? 'Chapter 2 · The Eleven Wardens' : 'Chapter 1 · The Quiet Signal';
     const m = this.root.querySelector('#muteBtn')!;
     m.textContent = this.save.settings.muted ? '🔇' : '🔊';
     m.setAttribute('aria-label', this.save.settings.muted ? 'Unmute sound' : 'Mute sound');
     m.setAttribute('aria-pressed', String(this.save.settings.muted));
     const bt = this.root.querySelector('#tab-battle')!;
     bt.querySelector('.dot')?.remove();
-    if (this.p.battle) bt.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Encounter in progress"></i>');
+    if (this.p.battle || this.p.duel) bt.insertAdjacentHTML('beforeend', `<i class="dot" aria-label="${this.p.duel ? 'Duel' : 'Encounter'} in progress"></i>`);
     const stb = this.root.querySelector('#tab-station')!;
     stb.querySelector('.dot')?.remove();
     if (this.stationTodo().total) stb.insertAdjacentHTML('beforeend', '<i class="dot" aria-label="Something to do at the Field Station"></i>');
@@ -807,8 +820,9 @@ export class App {
   renderBattle(events: BattleEvent[] = []) {
     const el = this.root.querySelector('#v-battle')!;
     const b = this.p?.battle;
+    if (!b && this.p?.duel) { this.renderDuel(); return; }
     if (!b) {
-      el.innerHTML = `<div class="card"><h2>No active encounter</h2><p>Tap a signal on the map, then <b>Begin encounter</b>. Encounters save every turn, so you can close the app and pick up exactly where you left off.</p><button class="btn blue" data-act="tab" data-v="explore">Go to the map</button></div>`;
+      el.innerHTML = `<div class="card"><h2>No active encounter</h2><p>Tap a signal on the map, then <b>Begin encounter</b>. Encounters save every turn, so you can close the app and pick up exactly where you left off.</p><div class="row" style="gap:8px"><button class="btn blue" data-act="tab" data-v="explore">Go to the map</button><button class="btn" data-act="w-hall">Duel a Warden</button></div></div>`;
       return;
     }
     const sp = bSpecies(b);
@@ -1008,7 +1022,8 @@ export class App {
         ${caps.length ? caps.map((s) => `<div class="row between" style="margin:8px 0"><div class="row">${creatureSvg(s.id, { size: 44 })}<div><b>${esc(s.name)}</b><div class="muted" style="font-size:13px">${esc(s.companion.name)}: ${esc(s.companion.text)}</div></div></div>
           <button class="btn ${p.companions.includes(s.id) ? '' : 'primary'}" data-act="equip" data-id="${s.id}">${p.companions.includes(s.id) ? 'Unequip' : 'Equip'}</button></div>`).join('') : '<p class="muted">Capture a Lingerling to gain a companion.</p>'}</div>`;
     const secAssign = `<div class="card"><h2>Research assignments</h2>${ASSIGNMENTS.map((a, i) => `<div style="margin:8px 0"><b>${aDone[i] ? '✅' : '⬜️'} ${a.name}</b> <span class="chip">${a.teaches}</span><div class="muted" style="font-size:13px">${a.text}${i === 1 ? ` (${Math.min(2, c.a2)}/2)` : ''}</div></div>`).join('')}
-        <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? `Complete ✔︎ — ${esc(stepInfo(p).goal)}` : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p></div>`;
+        <h3>Chapter 1 · The Quiet Signal</h3><p>${c.step >= 7 ? 'Complete ✔︎' : `Step ${c.step + 1}/7 — ${esc(stepInfo(p).goal)}`}</p>
+        <h3>Chapter 2 · The Eleven Wardens</h3><p>${esc(chapter2Info(p).goal)} <button class="btn" data-act="w-hall">Warden Hall</button></p></div>`;
     const secSettings = `<div class="card"><h2>Settings</h2>
         <div class="row between" style="margin:6px 0"><span>Sound</span><button class="btn" data-act="mute" aria-pressed="${this.save.settings.muted}">${this.save.settings.muted ? 'Muted' : 'On'}</button></div>
         <div class="row between" style="margin:6px 0"><span>3D Lingerlings<small class="muted" style="display:block;font-size:12px">${webglAvailable() ? 'Drag a 3D Lingerling to spin it' : 'Not supported on this device'}</small></span><div class="filters" role="group" aria-label="3D art">${(['on', 'off'] as const).map((v) => `<button data-act="three-d" data-v="${v}" aria-pressed="${(this.save.settings.threeD !== false) === (v === 'on')}" ${webglAvailable() ? '' : 'aria-disabled="true"'}>${v === 'on' ? '3D' : 'Flat'}</button>`).join('')}</div></div>
@@ -1111,18 +1126,240 @@ export class App {
       { id: 'mossby', badge: todo.care ? `${todo.care} free` : '✓', hot: todo.care > 0 },
       { id: 'juno', badge: todo.exp ? `${todo.exp} back!` : `${station(this.p).expeditions.length}/${expeditionSlots(this.p)}`, hot: todo.exp > 0 },
     ];
+    const openNew = WARDENS.some((w) => !wardenState(this.p).badges[w.id] && badgeCount(this.p) >= w.gate);
+    const hallTab = { badge: this.p.duel ? 'Duel!' : `${badgeCount(this.p)}/${TYPE_WARDENS.length} badges`, hot: !!this.p.duel || openNew };
     const tab = this.stationTab;
-    const n = NPCS[tab];
+    const c2 = chapter2Info(this.p);
+    const n = tab === 'hall' ? { name: 'Warden Hall', role: `Chapter 2 · ${c2.title}`, hello: [c2.goal] } : NPCS[tab];
     const hello = n.hello[(this.day() + tab.length) % n.hello.length];
-    const body = tab === 'wren' ? this.lessonsHtml() : tab === 'mossby' ? this.clinicHtml() : this.expeditionsHtml();
+    const body = tab === 'hall' ? this.hallHtml() : tab === 'wren' ? this.lessonsHtml() : tab === 'mossby' ? this.clinicHtml() : this.expeditionsHtml();
     el.innerHTML = `<div class="rs st">
       <header class="rs-head card st-head"><div class="rs-id"><span class="st-logo" aria-hidden="true">${ICONS.station}</span><div class="rs-name"><b>Field Station</b><small class="muted">Learn, care and explore — no catching needed.</small></div></div>
         <div class="rs-kit"><span class="rs-stat"><i class="ic ic-coin" aria-hidden="true"></i><b>${this.p.coins}</b><small>coins</small></span><span class="rs-stat"><i class="ic ic-residue" aria-hidden="true"></i><b>${this.p.residue}</b><small>Residue</small></span></div></header>
-      <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers">${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
+      <nav class="rs-nav st-nav" role="tablist" aria-label="Station helpers"><button role="tab" id="tab-hall" aria-selected="${tab === 'hall'}" data-act="stab" data-v="hall" class="${tab === 'hall' ? 'on' : ''}">${wardenSvg('grand', 34)}<span>Warden Hall</span><em class="${hallTab.hot ? 'hot' : ''}">${hallTab.badge}</em></button>${tabs.map((x) => `<button role="tab" aria-selected="${x.id === tab}" data-act="stab" data-v="${x.id}" class="${x.id === tab ? 'on' : ''}">${npcSvg(x.id, 34)}<span>${NPCS[x.id].name}</span><em class="${x.hot ? 'hot' : ''}">${x.badge}</em></button>`).join('')}</nav>
       <section class="rs-body" role="tabpanel">
-        <div class="card npc-card npc-${tab}">${npcSvg(tab, 96, true)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
+        <div class="card npc-card npc-${tab}">${tab === 'hall' ? wardenSvg('grand', 96, true) : npcSvg(tab, 96, true)}<div><b>${n.name}</b><small class="muted">${n.role}</small><p class="speech">${esc(hello)}</p></div></div>
         ${body}
       </section></div>`;
+  }
+
+  // ------------------------------------------------------------------ Chapter 2: Warden Hall & duels
+  hallHtml(): string {
+    const p = this.p;
+    const st = wardenState(p);
+    const n = badgeCount(p);
+    const day = this.day();
+    const caseHtml = TYPE_WARDENS.map((w) => `<span class="wbadge ${st.badges[w.id] ? 'on' : ''}" style="--tc:${TYPES[w.type!].color}" title="${esc(BADGE_NAME[w.id])}${st.badges[w.id] ? '' : ' (not yet earned)'}">${typeIcon(w.type!, 24)}<small>${esc(BADGE_NAME[w.id].replace(' Badge', ''))}</small></span>`).join('');
+    const card = (id: WardenId) => {
+      const w = WARDEN_BY_ID[id];
+      const won = !!st.badges[id];
+      const gate = canChallenge(p, id);
+      const locked = n < w.gate;
+      const tc = w.type ? TYPES[w.type].color : '#8a6ad8';
+      const rw = won ? rematchReward(w.tier) : firstWinReward(w.tier);
+      const label = locked ? `Locked · ${w.gate} badges` : !won ? 'Challenge' : st.rematch[id] === day ? 'Practice' : 'Rematch';
+      const sub = locked ? '' : !won ? `+${rw.xp} XP · +${rw.coins} coins · badge` : st.rematch[id] === day ? 'rewards again tomorrow' : `+${rw.xp} XP · +${rw.coins} coins`;
+      return `<div class="wcard ${locked ? 'locked' : ''} ${won ? 'won' : ''}" style="--tc:${tc}">
+        <div class="wcard-art">${wardenSvg(id, 84)}${won ? '<span class="wstamp">BADGE</span>' : ''}</div>
+        <div class="wcard-body"><b>${esc(w.name)}</b><small class="muted">${esc(w.title)}</small>
+          <div class="wmeta">${w.type ? typeChip(w.type, { small: true }) : '<span class="chip">Mixed team</span>'}<span class="chip">Lv ${w.level}</span></div>
+          <div class="wteam" aria-label="Their team">${w.team.map((sid) => `<span title="${p.guide[sid] ? esc(SPECIES_BY_ID[sid].name) : 'Unknown'}">${creatureSvg(sid, { size: 30, flat: true, silhouette: !p.guide[sid], shadow: false })}</span>`).join('')}</div>
+          <button class="btn ${!locked && !won ? 'primary' : ''} wbtn" data-act="w-pick" data-id="${id}" ${gate.ok ? '' : `aria-disabled="true" data-why="${esc(gate.why!)}"`}>${label}${sub ? `<small>${sub}</small>` : ''}</button>
+        </div></div>`;
+    };
+    const tiers = ([1, 2, 3, 4, 5] as const).map((t) => {
+      const ws = WARDENS.filter((w) => w.tier === t);
+      const gate = ws[0].gate;
+      const name = t === 5 ? 'The Grand Warden' : `Tier ${['', 'I', 'II', 'III', 'IV'][t]}`;
+      return `<div class="hall-tier ${n < gate ? 'locked' : ''}"><h3>${name}${gate ? ` <span class="muted">· opens at ${gate} badges</span>` : ' <span class="muted">· open now</span>'}</h3><div class="hall-grid">${ws.map((w) => card(w.id)).join('')}</div></div>`;
+    }).join('');
+    return `${p.duel ? `<div class="card note good"><b>A duel is in progress</b> against ${esc(WARDEN_BY_ID[p.duel.warden].name)}. <button class="btn primary" data-act="tab" data-v="battle">Continue duel</button></div>` : ''}
+      <div class="card"><div class="req-head"><h2>Badge case</h2><span class="badge">${n}/${TYPE_WARDENS.length}</span></div>
+        <p class="muted" style="margin:4px 0 8px">Duel each type’s Warden with a team of up to ${MAX_TEAM} Lingerlings. Bring types that beat theirs — and Guard when they charge up!</p>
+        <div class="badge-case">${caseHtml}</div></div>
+      ${tiers}`;
+  }
+
+  /** Team picker for a Warden challenge. */
+  openTeamPicker(id: WardenId) {
+    const c = canChallenge(this.p, id);
+    if (!c.ok) { this.toast(c.why!); return; }
+    const st = wardenState(this.p);
+    const caught = caughtIds(this.p);
+    const keep = (this.duelPick?.id === id ? this.duelPick.team : st.team).filter((x) => caught.includes(x));
+    this.duelPick = { id, team: keep.length ? keep : suggestTeam(id, caught, duelStats(this.p)) };
+    this.renderTeamPicker();
+  }
+
+  toggleTeam(sid: string) {
+    if (!this.duelPick) return;
+    const t = this.duelPick.team;
+    const i = t.indexOf(sid);
+    if (i >= 0) t.splice(i, 1);
+    else if (t.length < MAX_TEAM) t.push(sid);
+    else { this.toast(`A team has up to ${MAX_TEAM} Lingerlings — tap one to remove it first.`); return; }
+    const sc = this.root.querySelector('#modal .panel')?.scrollTop ?? 0;
+    this.renderTeamPicker();
+    const panel = this.root.querySelector('#modal .panel'); if (panel) panel.scrollTop = sc;
+  }
+
+  renderTeamPicker() {
+    const pick = this.duelPick!;
+    const w = WARDEN_BY_ID[pick.id];
+    const s = duelStats(this.p);
+    const foeTypes = [...new Set(w.team.map((id) => SPECIES_BY_ID[id].type))];
+    const good = [...new Set(foeTypes.flatMap((t) => counters(t)))];
+    const suggested = suggestTeam(pick.id, caughtIds(this.p), s);
+    const order = [...suggested, ...caughtIds(this.p).filter((x) => !suggested.includes(x)).sort((a, b) => {
+      const sc = (id: string) => foeTypes.reduce((acc, ft) => acc + effectiveness(SPECIES_BY_ID[id].type, ft), 0);
+      return sc(b) - sc(a);
+    })];
+    const tag = (id: string) => {
+      const t = SPECIES_BY_ID[id].type;
+      const off = Math.max(...foeTypes.map((ft) => effectiveness(t, ft)));
+      const def = Math.max(...foeTypes.map((ft) => effectiveness(ft, t)));
+      if (off > 1) return '<span class="mtag good">Strong vs them</span>';
+      if (def > 1) return '<span class="mtag bad">Weak vs them</span>';
+      return '<span class="mtag">Even</span>';
+    };
+    this.modal(`<div class="picker">
+      <div class="picker-head" style="--tc:${w.type ? TYPES[w.type].color : '#8a6ad8'}">${wardenSvg(pick.id, 76, true)}<div><h2>${esc(w.name)}</h2><p class="speech">${esc(w.hello)}</p></div></div>
+      <div class="mrow"><span class="muted">Their team</span>${w.team.map((id) => typeChip(SPECIES_BY_ID[id].type, { small: true })).join('')}<span class="chip">Lv ${w.level}</span></div>
+      <div class="mrow"><span class="muted">Strong picks</span>${good.map((t) => typeChip(t, { small: true })).join('') || '<span class="muted">any</span>'}</div>
+      <h3>Your team <span class="muted">(${pick.team.length}/${MAX_TEAM}) · tap to add or remove</span></h3>
+      <div class="pick-team">${Array.from({ length: MAX_TEAM }, (_, i) => { const id = pick.team[i]; return id ? `<button class="pslot" data-act="w-toggle" data-id="${id}">${creatureSvg(id, { size: 52 })}<small>${i === 0 ? 'Leads' : `#${i + 1}`}</small></button>` : '<span class="pslot empty">+</span>'; }).join('')}</div>
+      <div class="pick-grid">${order.map((id) => { const f = yourFighter(id, s); const on = pick.team.includes(id); return `<button class="pchoice ${on ? 'on' : ''}" data-act="w-toggle" data-id="${id}" aria-pressed="${on}">${creatureSvg(id, { size: 48, flat: true })}<span><b>${esc(SPECIES_BY_ID[id].name)}</b><small>${typeIcon(SPECIES_BY_ID[id].type, 14)} ${TYPES[SPECIES_BY_ID[id].type].label} · ${f.maxHp} HP · ${f.atk} ATK</small>${tag(id)}</span>${suggested.includes(id) ? '<em>Suggested</em>' : ''}</button>`; }).join('')}</div>
+      <button class="btn primary wide" data-act="w-start" ${pick.team.length ? '' : 'aria-disabled="true" data-why="Pick at least one Lingerling."'}>Start duel!</button></div>`);
+  }
+
+  startDuel() {
+    const pick = this.duelPick;
+    if (!pick) return;
+    const r = beginDuel(this.p, pick.id, pick.team, this.now());
+    if (!r.ok) { this.toast(r.why!); return; }
+    void this.persist();
+    this.closeModal();
+    sfx.chimes();
+    this.setView('battle');
+    this.renderTop();
+  }
+
+  duelAct(a: DuelAction) {
+    const d = this.p.duel;
+    if (!d) return;
+    const c = canAct(d, a);
+    if (!c.ok) { this.toast(c.why!); return; }
+    const r = actDuel(d, a);
+    this.p.duel = r.d;
+    if (a.kind === 'guard') sfx.brace(); else if (a.kind === 'sig') sfx.attune(); else if (a.kind === 'cheer') sfx.levelUp(); else if (a.kind === 'strike') sfx.probe();
+    if (r.events.some((e) => e.type === 'foe-hit')) setTimeout(() => sfx.hurt(), 260);
+    void this.persist();
+    this.renderDuel(r.events);
+    this.renderTop();
+    if (r.d.outcome) setTimeout(() => this.finishDuel(), this.reducedMotion ? 200 : 1100);
+  }
+
+  forfeitDuel() {
+    const d = this.p.duel;
+    if (!d) return;
+    if (!confirm('Leave this duel? You can challenge again any time — nothing is lost.')) return;
+    this.p.duel = { ...d, outcome: 'lost' };
+    this.finishDuel();
+  }
+
+  finishDuel() {
+    const d = this.p.duel;
+    if (!d?.outcome) return;
+    const r = resolveDuel(this.p, d, this.now(), this.day());
+    void this.persist();
+    this.refreshSignals();
+    this.renderTop();
+    this.renderBattle();
+    if (this.view === 'station') this.renderStation();
+    this.showDuelResult(r, d.you.map((f) => f.id));
+  }
+
+  showDuelResult(r: DuelResult, team: string[]) {
+    const w = WARDEN_BY_ID[r.warden];
+    const tc = w.type ? TYPES[w.type].color : '#8a6ad8';
+    const soft = w.type ? TYPES[w.type].soft : '#efe6ff';
+    if (!r.won) {
+      sfx.fail();
+      const foeTypes = [...new Set(w.team.map((id) => SPECIES_BY_ID[id].type))];
+      const good = [...new Set(foeTypes.flatMap((t) => counters(t)))];
+      this.modal(`<div class="duel-lose"><div class="row" style="gap:10px">${wardenSvg(w.id, 72)}<div><h2>Your team needs a rest</h2><p class="speech">${esc(w.lose)}</p></div></div>
+        <div class="mrow"><span class="muted">Try leading with</span>${good.map((t) => typeChip(t, { small: true })).join('')}</div>
+        <ul class="tips"><li>When ${esc(w.name.split(' ').pop()!)}’s Lingerling is <b>charging</b>, tap <b>Guard</b> — you’ll block most of it and your next hit does ×1.5.</li><li>Strike and Guard build <b>Spirit</b>; spend 3 on a <b>Signature</b> for double damage.</li><li>Save <b>Cheer</b> for when you’re low — it heals 40%, once per duel.</li></ul>
+        <p class="muted" style="font-size:13px">Nothing is lost — your team rests instantly and Bond still grows a little.</p>
+        <div class="row" style="gap:8px"><button class="btn" data-act="w-hall">Warden Hall</button><button class="btn primary" data-act="w-pick" data-id="${w.id}">Try again</button></div></div>`);
+      return;
+    }
+    sfx.fanfare();
+    const confetti = Array.from({ length: 32 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${[tc, '#ffd23a', '#fff3b0', '#ff8a5c'][i % 4]};animation-delay:${0.2 + (i % 9) * 0.09}s;--r:${(i * 61) % 360}deg"></i>`).join('');
+    const tiles = [
+      { ic: 'spark', n: r.xp, label: 'XP', cls: 'violet' },
+      { ic: 'coin', n: r.coins, label: 'coins', cls: 'gold' },
+      ...(r.jars ? [{ ic: 'jar', n: r.jars, label: r.jars > 1 ? 'jars' : 'jar', cls: 'blue' }] : []),
+      ...(r.gilded ? [{ ic: 'gilded', n: r.gilded, label: 'Gilded', cls: 'gold' }] : []),
+    ].filter((t) => t.n > 0);
+    const ribbon = r.chapterDone ? 'CHAPTER 2 COMPLETE!' : r.first ? 'BADGE EARNED!' : 'VICTORY!';
+    const title = r.chapterDone ? 'Grand Researcher!' : r.first ? esc(r.badge!) : r.practice ? 'Practice win!' : 'Rematch won!';
+    this.modal(`<div class="exp-result exp-win duel-win${r.chapterDone ? ' grand' : ''}">
+      <div class="levelup exp-ribbon"><div class="confetti" aria-hidden="true">${confetti}</div><div class="ribbon">${ribbon}</div></div>
+      <div class="exp-hero" style="--d0:${tc};--d1:${soft}">
+        <div class="exp-rays" aria-hidden="true"></div>
+        <div class="burst" aria-hidden="true"><b></b><b></b>${'<i></i>'.repeat(10)}</div>
+        <div class="exp-figs">${creatureSvg(team[0], { size: 104, live: true })}${r.first ? `<span class="medal" style="--tc:${tc}">${w.type ? typeIcon(w.type, 46) : '<b>★</b>'}</span>` : ''}${wardenSvg(w.id, 92, true)}</div>
+        <span class="exp-plaque">${esc(w.name)}</span>
+      </div>
+      <h2 class="exp-title">${title}</h2>
+      <p class="exp-sub speech">${esc(w.win)}</p>
+      ${tiles.length ? `<div class="exp-tiles" style="--n:${tiles.length}">${tiles.map((t, i) => `<div class="exp-tile ${t.cls}" style="animation-delay:${0.45 + i * 0.14}s"><i class="ic ic-${t.ic}" aria-hidden="true"></i><b>+<span data-count="${t.n}">${t.n}</span></b><small>${t.label}</small></div>`).join('')}</div>` : ''}
+      ${r.gift ? `<div class="exp-find new"><b>✦ Warden’s gift ✦</b><span>A rare <b>${esc(SPECIES_BY_ID[r.gift].name)}</b> signal is waiting beside you on the map. Catch it!</span></div>` : ''}
+      ${r.messages.filter((m) => !m.includes('gift')).map((m) => `<p class="note">${esc(m)}</p>`).join('')}
+      <div class="row" style="gap:8px">${r.gift ? '<button class="btn" data-act="w-hall">Warden Hall</button><button class="btn primary exp-go" data-act="result-map">Find the gift</button>' : '<button class="btn primary wide exp-go" data-act="w-hall">Hooray!</button>'}</div></div>`);
+    this.countUp();
+  }
+
+  renderDuel(events: DuelEvent[] = []) {
+    const el = this.root.querySelector('#v-battle')!;
+    const d = this.p.duel!;
+    const w = WARDEN_BY_ID[d.warden];
+    const y = d.you[d.ya], f = d.foe[d.fa];
+    const ysp = SPECIES_BY_ID[y.id], fsp = SPECIES_BY_ID[f.id];
+    const intent = foeIntentText(d);
+    const im = foeIntent(d);
+    const tm = effectiveness(y.type, f.type);
+    const hitFoe = events.some((e) => e.type === 'you-hit'), hitYou = events.some((e) => e.type === 'foe-hit');
+    const bar = (x: typeof y) => `<span class="bar hp"><i style="width:${(100 * x.hp) / x.maxHp}%"></i></span><small>${x.hp}/${x.maxHp}</small>`;
+    const pips = (arr: typeof d.you) => arr.map((x, i) => `<i class="pip ${x.tired ? 'out' : ''} ${arr === d.foe ? (i === d.fa ? 'cur' : '') : (i === d.ya ? 'cur' : '')}"></i>`).join('');
+    const btn = (k: 'strike' | 'guard' | 'sig' | 'cheer', name: string, sub: string, cls = '') => {
+      const c = canAct(d, { kind: k });
+      return `<button class="btn dbtn ${cls}" data-act="d-act" data-k="${k}" ${c.ok ? '' : `aria-disabled="true" data-why="${esc(c.why!)}"`}>${name}<small>${sub}</small></button>`;
+    };
+    const fx = events.filter((e) => e.amount && (e.type === 'you-hit' || e.type === 'foe-hit' || e.type === 'heal')).map((e) => `<span class="dmg ${e.type}">${e.type === 'heal' ? '+' : '−'}${e.amount}${e.mult && e.mult > 1 ? '!' : ''}</span>`).join('');
+    const tc = TYPES[f.type].color;
+    el.innerHTML = `<div class="duel" style="--tc:${tc};--yc:${TYPES[y.type].color}">
+      <div class="card duel-top"><div class="row" style="gap:8px">${wardenSvg(w.id, 44)}<div><b>${esc(w.name)}</b><small class="muted">${esc(w.title)}</small></div></div><span class="pips" aria-label="Their team">${pips(d.foe)}</span></div>
+      <div class="duel-stage ${this.reducedMotion ? '' : 'anim'}">
+        <div class="duel-rays" aria-hidden="true"></div>
+        <div class="dside dfoe ${hitFoe ? 'anim-hit' : ''}"><div class="dplate"><b>${esc(fsp.name)}</b>${typeChip(f.type, { small: true })}${bar(f)}${d.charging ? '<span class="chg">CHARGING</span>' : ''}${d.foeGuard ? '<span class="grd">GUARD</span>' : ''}${d.staggered ? '<span class="stg">OFF BALANCE</span>' : ''}</div><div class="art">${creatureSvg(f.id, { size: 118, live: true })}</div></div>
+        <div class="dside dyou ${hitYou ? 'anim-hit' : ''}"><div class="art">${creatureSvg(y.id, { size: 128, live: true })}</div><div class="dplate"><b>${esc(ysp.name)}</b>${typeChip(y.type, { small: true })}${bar(y)}</div></div>
+        <div class="dfx" aria-live="polite">${fx}</div>
+      </div>
+      <div class="intent ${im === 'charge' || im === 'sig' ? 'warn' : ''}"><i class="ic ic-${im === 'guard' ? 'note' : 'spark'}" aria-hidden="true"></i><div><small>Next from ${esc(fsp.name)}</small><b>${esc(intent.title)}</b><span>${esc(intent.hint)}</span></div></div>
+      <div class="card duel-ctrl">
+        <div class="row between"><span>Spirit <span class="spirit">${Array.from({ length: SPIRIT_MAX }, (_, i) => `<i class="${i < d.spirit ? 'on' : ''}"></i>`).join('')}</span></span><span class="pips" aria-label="Your team">${pips(d.you)}</span></div>
+        ${d.mustSwap ? `<p class="note warn"><b>${esc(ysp.name)} is tired out.</b> Choose who goes next.</p>` : `<div class="dgrid">
+          ${btn('strike', MOVES[y.type].strike, tm > 1 ? 'Super effective! +1 Spirit' : tm < 1 ? 'Not very effective · +1 Spirit' : 'Normal hit · +1 Spirit', tm > 1 ? 'good' : '')}
+          ${btn('guard', 'Guard', im === 'sig' ? 'Block the Signature! +2 Spirit' : 'Halve the next hit · +2 Spirit', im === 'sig' ? 'primary' : '')}
+          ${btn('sig', MOVES[y.type].sig, `Double damage · ${SIG_COST} Spirit`, d.spirit >= SIG_COST ? 'gold' : '')}
+          ${btn('cheer', 'Cheer', d.cheerUsed ? 'Used' : 'Heal 40% · once')}
+        </div>`}
+        <div class="dbench">${d.you.map((x, i) => i === d.ya ? '' : `<button class="bench ${x.tired ? 'out' : ''} ${d.mustSwap && !x.tired ? 'pulse' : ''}" data-act="d-swap" data-i="${i}" ${x.tired ? 'aria-disabled="true" data-why="Too tired to duel."' : ''}>${creatureSvg(x.id, { size: 40, flat: true })}<span><b>${esc(SPECIES_BY_ID[x.id].name)}</b><small>${x.tired ? 'Tired out' : `Swap in · ${x.hp}/${x.maxHp} HP · ${effectiveness(x.type, f.type) > 1 ? 'strong vs it' : effectiveness(f.type, x.type) > 1 ? 'weak vs it' : 'even'}`}</small></span></button>`).join('')}</div>
+        <div class="dlog">${d.log.slice(-3).map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+        <button class="btn ghosted small" data-act="d-quit">Leave duel</button>
+      </div></div>`;
   }
 
   lessonsHtml(): string {

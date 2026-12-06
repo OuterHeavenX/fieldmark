@@ -1,6 +1,8 @@
 /** Field Station helpers (original characters) and elemental type glyphs. */
 import { TYPES, type ElemType } from '../data/types';
 import { mode3d } from './mode3d';
+import { wardenSource } from './wardens';
+import type { WardenId } from '../data/wardens';
 
 const K = '#2b2419';
 const SW = 'stroke="#2b2419" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
@@ -77,8 +79,9 @@ export function npcSvg(id: NpcId, size = 72, live = false): string {
 }
 
 /** Vector source for the 3D builder. */
-export function npcSource(id: NpcId): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${NPC_BODY[id]}</svg>`;
+export function npcSource(id: NpcId | string): string {
+  if (id.startsWith('warden-')) return wardenSource(id.slice(7) as WardenId);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${NPC_BODY[id as NpcId]}</svg>`;
 }
 
 function npcSvg2d(id: NpcId, size: number): string {
@@ -87,7 +90,7 @@ function npcSvg2d(id: NpcId, size: number): string {
 }
 
 /** Tiny glyph per type, drawn in a 20×20 box. */
-const GLYPH: Record<ElemType, string> = {
+export const GLYPH: Record<ElemType, string> = {
   gale: '<path d="M3 7h9a3 3 0 1 0-3-3M3 11h12a3 3 0 1 1-3 3M3 15h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
   terra: '<path d="M2 16 L8 6 L11 11 L13 8 L18 16 Z" fill="#fff"/>',
   tide: '<path d="M10 2 C14 8 16 10 16 13 a6 6 0 0 1-12 0 C4 10 6 8 10 2 Z" fill="#fff"/>',

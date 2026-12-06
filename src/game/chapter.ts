@@ -8,6 +8,7 @@ import { SPECIES_BY_ID } from '../data/species';
 import { apMax, coinsForCapture, coinsForDisperse, residueFor } from './economy';
 import { trackBattle } from './requests';
 import { bondFromBattle } from './station';
+import { chapter2Info, giftLeads, onGiftEncounter } from './wardens';
 
 export interface ChapterLead { id: string; speciesId: string; difficulty: 1 | 2 | 3; guided: boolean; clue: string }
 
@@ -40,7 +41,7 @@ export function stepInfo(p: Profile): StepInfo {
     case 4: return { title: 'Focus Discipline', goal: 'In one encounter: Attune ×2 and use companions ×2, then capture.', hint: 'The Rainprint drinks Focus. Brace to refill, and lean on your companions.' };
     case 5: return { title: 'Field Survey', goal: `Catalog ${SURVEY_TARGET} different Lingerlings (${catalogCount(p)}/${SURVEY_TARGET}).`, hint: 'Study the signals around you. Survey for new leads; different habitats and hours call different Fieldmarks.' };
     case 6: return { title: 'The Last Departure', goal: 'Answer the Midnight Terminus.', hint: 'Brace its arrivals, keep Focus for Attune, interrupt or shield with companions.' };
-    default: return { title: 'Chapter complete', goal: 'Keep exploring. Rare Lingerlings leave clues in the Field Guide.', hint: 'Different hours and habitats call different Fieldmarks.' };
+    default: { const c2 = chapter2Info(p); return { title: c2.title, goal: c2.goal, hint: 'Duel the Wardens in the Warden Hall at the Field Station. Pick Lingerlings whose type beats theirs.' }; }
   }
 }
 
@@ -57,6 +58,7 @@ export function chapterLeads(p: Profile): ChapterLead[] {
     const id = has('ch:rainprint') ? 'ch:pool:' + c.echoes : 'ch:rainprint';
     out.push({ id, speciesId: 'rainprint', difficulty: 1, guided: false, clue: 'A puddle shimmering like an oil slick — even on a dry day. Keep your Focus.' });
   }
+  for (const g of giftLeads(p)) if (!has(g.id)) out.push(g);
   if (c.step === 6 && !has('ch:terminus')) out.push({ id: 'ch:terminus', speciesId: 'midnight-terminus', difficulty: 3, guided: false, clue: 'A long run of lit windows where no train should be. The last departure.' });
   return out;
 }
@@ -107,6 +109,7 @@ export function resolveBattle(p: Profile, b: BattleState, now: number, window: n
   if (typeof b.jars === 'number') p.jars = Math.max(0, b.jars);
   if (typeof b.gilded === 'number') p.gilded = Math.max(0, b.gilded);
   const done = (res: BattleResult) => {
+    if (b.lead?.startsWith('w2:gift:') && b.outcome !== 'fled' && b.outcome !== 'defeated') onGiftEncounter(p, b.lead, b.outcome === 'captured', res.messages);
     trackBattle(p, b, res.messages);
     bondFromBattle(p, b, res.messages);
     if (res.levels > 0) {
